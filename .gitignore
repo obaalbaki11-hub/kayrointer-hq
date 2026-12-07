@@ -1,0 +1,7 @@
+
+# Kayro Build
+build-worker/node_modules/
+build-worker/public/
+build-worker/.wrangler/
+build-worker/.dev.vars
+build-worker/screenshots/
