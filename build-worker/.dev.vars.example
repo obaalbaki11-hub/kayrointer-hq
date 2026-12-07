@@ -1,0 +1,16 @@
+# Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
+BUILD_ENABLED=1
+# 1 = built-in sample page, no Claude calls (free). 0 = real Claude calls (needs ANTHROPIC_API_KEY).
+KB_MOCK=1
+ANTHROPIC_API_KEY=
+# Cloudflare's published Turnstile test keys (always pass). Real keys come from the Cloudflare dashboard.
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+PASS_SECRET=local-dev-pass-secret-change-me
+IP_SALT=local-dev-salt-change-me
+# Stripe TEST mode keys only (sk_test_..., whsec_... from `stripe listen`). Leave empty for the stub.
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_PRICE_SELF_SERVE=
+RESEND_KEY=
+ADMIN_TOKEN=local-admin

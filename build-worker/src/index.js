@@ -1,0 +1,601 @@
+/* Kayro Build Worker: the API behind /build and the share pages at /p/{id}.
+ *
+ *   GET  /api/build/config                     flag, Turnstile site key, limits
+ *   POST /api/build/session                    Turnstile token -> signed pass (24 h)
+ *   POST /api/build/generate          (SSE)    prompt -> plan -> page, streamed section by section
+ *   POST /api/build/edit              (SSE)    chat edit -> operations, streamed
+ *   GET  /api/build/project/:id                owner only: head document, versions, chat
+ *   GET  /api/build/project/:id/version/:n     owner only
+ *   POST /api/build/project/:id/save           owner only: inline text edits (no AI call)
+ *   POST /api/build/project/:id/restore        owner only: restore an older version as a new one
+ *   POST /api/build/project/:id/share          owner only: read-only link /p/{id}
+ *   POST /api/build/lead                       Make this real / save / waitlist
+ *   POST /api/build/checkout                   Stripe Checkout for the deposit or the plan
+ *   POST /api/build/stripe-webhook             Stripe events
+ *   POST /api/build/event                      analytics events
+ *   GET  /api/build/admin/summary              X-KB-Admin: recent leads, spend
+ *   GET  /p/:id                                public share page
+ */
+import { newDoc, addSection, applyOp, createParser, toMarkup, textOf, docSize, page as pageOf } from '../../build/doc.js';
+import { makePlan, routeEdit, streamText, RefusedError } from './ai.js';
+import { GENERATE_SYSTEM, generateUser, EDIT_SYSTEM, editUser, routeUser, REPAIR_NOTE } from './prompts.js';
+import { ipHash, cleanFp, isAdmin, verifyTurnstile, issuePass, checkPass, usage, take, overCap, logCall, limitsOf } from './limits.js';
+import { depositCheckout, planCheckout, verifyWebhook, sendEmail, leadEmail, stripeReady, stripeTestMode, DEPOSIT } from './pay.js';
+import { sharePage, notFoundPage, SHARE_CSP } from './share.js';
+import { rid, token, sha256, json, fail, body, sse, day } from './util.js';
+
+const MAX_DOC = 400_000;
+const MAX_VERSIONS = 300;
+const REFUSAL = 'I can’t build that one, but I’d be glad to build a site or app for your own business instead.';
+const EVENTS = new Set(['prompt_submitted', 'preview_completed', 'edit_made', 'inline_edit', 'share_created', 'make_real_clicked', 'lead_submitted', 'deposit_started', 'deposit_paid', 'version_restored', 'limit_reached']);
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    try {
+      if (path.startsWith('/p/')) return await shareRoute(request, env, ctx, path.slice(3));
+      if (!path.startsWith('/api/build/')) return env.ASSETS ? env.ASSETS.fetch(request) : fail(404, 'not_found', 'Not found');
+      const route = path.slice('/api/build/'.length);
+      const admin = isAdmin(env, request);
+      if (route === 'config' && request.method === 'GET') return config(env, admin);
+      if (route === 'stripe-webhook' && request.method === 'POST') return await webhook(request, env, ctx);
+      if (env.BUILD_ENABLED !== '1' && !admin) return fail(404, 'disabled', 'Kayro Build is not open yet.');
+
+      if (request.method === 'POST') {
+        if (route === 'session') return await session(request, env);
+        if (route === 'generate') return await generate(request, env, ctx, admin);
+        if (route === 'edit') return await edit(request, env, ctx, admin);
+        if (route === 'lead') return await lead(request, env, ctx, admin);
+        if (route === 'checkout') return await checkout(request, env);
+        if (route === 'event') return await event(request, env);
+        let m;
+        if ((m = /^project\/([a-z0-9]{6,16})\/(save|restore|share)$/.exec(route))) {
+          const p = await ownedProject(request, env, m[1]);
+          if (p instanceof Response) return p;
+          if (m[2] === 'save') return await save(request, env, p);
+          if (m[2] === 'restore') return await restore(request, env, p);
+          return await share(request, env, p);
+        }
+      }
+      if (request.method === 'GET') {
+        let m;
+        if ((m = /^project\/([a-z0-9]{6,16})$/.exec(route))) {
+          const p = await ownedProject(request, env, m[1]);
+          if (p instanceof Response) return p;
+          return await projectInfo(env, p);
+        }
+        if ((m = /^project\/([a-z0-9]{6,16})\/version\/(\d+)$/.exec(route))) {
+          const p = await ownedProject(request, env, m[1]);
+          if (p instanceof Response) return p;
+          const v = await env.DB.prepare('SELECT n, kind, label, doc, created_at FROM versions WHERE project_id = ? AND n = ?').bind(p.id, Number(m[2])).first();
+          return v ? json({ version: { n: v.n, kind: v.kind, label: v.label, created_at: v.created_at }, doc: JSON.parse(v.doc) }) : fail(404, 'not_found', 'No such version');
+        }
+        if (route === 'admin/summary' && admin) return await adminSummary(env);
+      }
+      return fail(404, 'not_found', 'Not found');
+    } catch (err) {
+      if (err.status && err.status < 500) return fail(err.status, 'bad_request', err.message);
+      console.error(err);
+      return fail(500, 'server', 'Something went wrong on our side.');
+    }
+  },
+};
+
+/* ---------- config and session ---------- */
+
+function config(env, admin) {
+  return json({
+    enabled: env.BUILD_ENABLED === '1' || admin,
+    turnstileSiteKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY || '' : '',
+    limits: limitsOf(env),
+    selfServe: env.SELF_SERVE_ENABLED === '1',
+    payments: stripeReady(env) ? (stripeTestMode(env) ? 'test' : 'live') : 'stub',
+    deposit: { amount: DEPOSIT.amount / 100, currency: 'AED' },
+    mock: env.KB_MOCK === '1',
+  });
+}
+
+async function session(request, env) {
+  const b = await body(request, 8000);
+  const fp = cleanFp(b.fp);
+  if (!fp) return fail(400, 'bad_request', 'Missing device id');
+  const ip = await ipHash(env, request);
+  // a visitor who still holds a valid pass only refreshes their usage numbers
+  const held = request.headers.get('x-kb-pass');
+  if (held && (await checkPass(env, held, fp, ip))) return json({ pass: held, usage: await usage(env, ip, fp) });
+  const t = await verifyTurnstile(env, request, b.turnstile);
+  if (!t.ok) return fail(403, 'turnstile', 'We could not confirm you are human. Please try again.');
+  const pass = await issuePass(env, fp, ip);
+  return json({ pass, usage: await usage(env, ip, fp) });
+}
+
+/** Checks pass, daily limit and spend cap. Returns { ip, fp } or a Response. */
+async function gate(request, env, b, kind, admin) {
+  const fp = cleanFp(b.fp);
+  const ip = await ipHash(env, request);
+  if (admin) return { ip, fp };
+  if (!fp || !(await checkPass(env, request.headers.get('x-kb-pass'), fp, ip))) return fail(401, 'pass', 'Please confirm you are human first.');
+  const u = await usage(env, ip, fp);
+  if (kind === 'gen' && u.gensLeft <= 0) return fail(429, 'limit', 'You have used today’s free previews.', { usage: u });
+  if (kind === 'edit' && u.editsLeft <= 0) return fail(429, 'limit', 'You have used today’s free edits.', { usage: u });
+  if (await overCap(env)) return fail(503, 'capacity', 'Kayro Build is at capacity for today.');
+  return { ip, fp };
+}
+
+/* ---------- generation ---------- */
+
+async function generate(request, env, ctx, admin) {
+  const b = await body(request, 20_000);
+  const prompt = String(b.prompt || '').trim().replace(/\s+\n/g, '\n').slice(0, 2000);
+  if (prompt.length < 3) return fail(400, 'bad_request', 'Describe what you want to build.');
+  const g = await gate(request, env, b, 'gen', admin);
+  if (g instanceof Response) return g;
+
+  return sse(ctx, async (send) => {
+    const give = admin ? async () => {} : await take(env, g.ip, g.fp, 'gen');
+    const id = rid(10);
+    const owner = token();
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO projects (id, owner_hash, prompt, ip_hash, fp, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, await sha256(owner), prompt, g.ip, g.fp, now, now).run();
+    send('project', { id, owner });
+    send('step', { text: 'Reading your brief' });
+
+    let plan;
+    try {
+      const r = await makePlan(env, prompt);
+      await logCall(env, id, r.call);
+      plan = r.data;
+    } catch (err) {
+      await give();
+      if (err.call) await logCall(env, id, err.call);
+      return aiFailed(send, err);
+    }
+    if (!plan.allowed) {
+      await give();
+      send('refused', { message: plan.refusal || REFUSAL });
+      return;
+    }
+    await env.DB.prepare('UPDATE projects SET plan = ?, title = ?, lang = ? WHERE id = ?').bind(JSON.stringify(plan), plan.business_name, plan.language, id).run();
+    send('plan', { business_name: plan.business_name, summary: plan.summary, palette: plan.palette, fonts: plan.fonts, sections: plan.sections, dir: plan.dir, language: plan.language, kind: plan.kind });
+    send('step', { text: 'Designing your homepage' });
+
+    let doc = newDoc({ title: plan.business_name, lang: plan.language, dir: plan.dir });
+    let say = '';
+    let refused = '';
+    let truncated = false;
+    const onEvent = (e) => {
+      if (e.type === 'tag' && e.name === 'meta' && e.json) {
+        if (e.json.title) doc.title = String(e.json.title).slice(0, 80);
+        if (e.json.lang) doc.lang = String(e.json.lang).slice(0, 12);
+        if (e.json.dir) doc.dir = e.json.dir === 'rtl' ? 'rtl' : 'ltr';
+        send('meta', { title: doc.title, lang: doc.lang, dir: doc.dir });
+      } else if (e.type === 'open' && e.name === 'head') {
+        send('step', { text: 'Choosing fonts and colours' });
+      } else if (e.type === 'open' && e.name === 'section') {
+        send('writing', { id: e.attrs.id, label: e.attrs.label });
+        send('step', { text: stepFor(e.attrs.id, e.attrs.label) });
+      } else if (e.type === 'block' && e.name === 'head') {
+        doc.head = e.body;
+        send('head', { html: e.body });
+      } else if (e.type === 'block' && e.name === 'section') {
+        const sec = addSection(doc, e.attrs, e.body);
+        if (sec) send('section', sec);
+      } else if (e.type === 'block' && e.name === 'say') {
+        say = textOf(e.body, 600);
+      } else if (e.type === 'block' && e.name === 'refuse') {
+        refused = textOf(e.body, 400);
+      } else if (e.type === 'truncated') {
+        truncated = true;
+      }
+    };
+    let parser = createParser(onEvent);
+    try {
+      const r = await streamText(env, {
+        tier: 'strong', purpose: 'generate', system: GENERATE_SYSTEM, user: generateUser(prompt, plan), effort: env.GEN_EFFORT,
+        onText: (t) => parser.feed(t),
+        onRestart: () => {
+          parser = createParser(onEvent);
+          doc = newDoc({ title: plan.business_name, lang: plan.language, dir: plan.dir });
+          send('reset', {});
+        },
+      });
+      parser.end();
+      await logCall(env, id, r.call);
+      if (r.cut) truncated = true;
+    } catch (err) {
+      parser.end();
+      if (err.call) await logCall(env, id, err.call);
+      if (doc.pages[0].sections.length < 3) { await give(); return aiFailed(send, err); }
+      truncated = true; // keep what was built
+    }
+    if (refused) { await give(); send('refused', { message: refused }); return; }
+    if (doc.pages[0].sections.length < 2) {
+      await give();
+      send('error', { code: 'empty', message: 'The page came out empty. Please try again; this one is on us.' });
+      return;
+    }
+    if (!say) say = `Here is a first version of ${doc.title}. Ask for any change, or click an element in the preview to edit it.`;
+    const version = await saveVersion(env, id, 0, doc, 'generate', 'First version');
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, 'user', prompt, null, now),
+      env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, 'assistant', say, version.n, Date.now()),
+    ]);
+    send('done', { version, doc, say, truncated, usage: admin ? null : await usage(env, g.ip, g.fp) });
+  });
+}
+
+function stepFor(id, label) {
+  if (/^(nav|header)/.test(id)) return 'Laying out the navigation';
+  if (/^hero/.test(id)) return 'Designing the first screen';
+  if (/^footer/.test(id)) return 'Finishing the footer';
+  return `Writing the ${String(label || id).toLowerCase()} section`;
+}
+
+function aiFailed(send, err) {
+  if (err instanceof RefusedError) { send('refused', { message: REFUSAL }); return; }
+  console.error('AI call failed', err?.status, err?.message);
+  const busy = err?.status === 429 || err?.status === 529 || err?.status === 503;
+  send('error', {
+    code: busy ? 'busy' : 'ai',
+    message: busy ? 'Our AI is very busy right now. Please try again in a minute; this one did not count.' : 'Something went wrong while building. Please try again; this one did not count.',
+  });
+}
+
+async function saveVersion(env, projectId, prevN, doc, kind, label, costUsd = 0) {
+  if (docSize(doc) > MAX_DOC) throw Object.assign(new Error('This page has grown too large to save.'), { status: 413 });
+  const now = Date.now();
+  // n = head + 1, guarded so two writers cannot both claim it
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const head = await env.DB.prepare('SELECT head_n FROM projects WHERE id = ?').bind(projectId).first();
+    const n = Math.max(prevN, head ? head.head_n : 0) + 1;
+    if (n > MAX_VERSIONS) throw Object.assign(new Error('This project has reached its version limit.'), { status: 409 });
+    try {
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO versions (project_id, n, kind, label, doc, cost_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(projectId, n, kind, String(label || '').slice(0, 80), JSON.stringify(doc), costUsd, now),
+        env.DB.prepare('UPDATE projects SET head_n = ?, title = ?, updated_at = ? WHERE id = ?').bind(n, doc.title, now, projectId),
+      ]);
+      return { n, kind, label, created_at: now };
+    } catch (err) {
+      if (!/UNIQUE|constraint/i.test(String(err?.message))) throw err;
+    }
+  }
+  throw new Error('Could not save the version');
+}
+
+/* ---------- edits ---------- */
+
+async function edit(request, env, ctx, admin) {
+  const b = await body(request, 20_000);
+  const instruction = String(b.prompt || '').trim().slice(0, 1500);
+  if (instruction.length < 2) return fail(400, 'bad_request', 'Say what to change.');
+  const p = await ownedProject(request, env, String(b.project || ''));
+  if (p instanceof Response) return p;
+  const g = await gate(request, env, b, 'edit', admin);
+  if (g instanceof Response) return g;
+  const head = await env.DB.prepare('SELECT n, doc FROM versions WHERE project_id = ? AND n = ?').bind(p.id, p.head_n).first();
+  if (!head) return fail(409, 'no_version', 'This project has no page yet.');
+  const doc = JSON.parse(head.doc);
+  const pageSlug = doc.pages.find((x) => x.slug === b.page) ? b.page : 'home';
+  const sel = b.selection && typeof b.selection === 'object' ? {
+    section: String(b.selection.section || '').slice(0, 48), tag: String(b.selection.tag || '').slice(0, 20),
+    what: String(b.selection.what || '').slice(0, 30), text: String(b.selection.text || '').slice(0, 200),
+  } : null;
+
+  return sse(ctx, async (send) => {
+    const give = admin ? async () => {} : await take(env, g.ip, g.fp, 'edit');
+    await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'user', instruction, null, Date.now()).run();
+    send('step', { text: 'Reading your request' });
+    const pg = pageOf(doc, pageSlug);
+    const outline = pg.sections.map((s) => `- ${s.id} (${s.label}): ${textOf(s.html, 90)}`).join('\n');
+
+    let route;
+    try {
+      const r = await routeEdit(env, routeUser({ outline, instruction, selection: sel, pages: doc.pages.map((x) => x.slug) }));
+      await logCall(env, p.id, r.call);
+      route = r.data;
+    } catch (err) {
+      await give();
+      if (err.call) await logCall(env, p.id, err.call);
+      return aiFailed(send, err);
+    }
+    if (route.route === 'answer' || route.route === 'refuse') {
+      await give();
+      const text = route.reply || (route.route === 'refuse' ? REFUSAL : 'Got it.');
+      await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'assistant', text, null, Date.now()).run();
+      send(route.route === 'refuse' ? 'refused' : 'say', { message: text, text });
+      send('done', { version: null, usage: admin ? null : await usage(env, g.ip, g.fp) });
+      return;
+    }
+
+    const tier = route.route === 'large' ? 'strong' : 'fast';
+    send('route', { tier, label: route.label });
+    send('step', { text: tier === 'strong' ? 'Reworking the design' : 'Making the change' });
+
+    // What the editor sees in full: small edits get the targeted sections, large ones the whole page.
+    const full = new Set();
+    const ids = new Set(pg.sections.map((s) => s.id));
+    if (tier === 'fast') {
+      for (const t of route.targets || []) if (ids.has(t)) full.add(`${pg.slug}/${t}`);
+      if (sel && ids.has(sel.section)) full.add(`${pg.slug}/${sel.section}`);
+    }
+    if (!full.size) for (const s of pg.sections) full.add(`${pg.slug}/${s.id}`);
+
+    const history = (await env.DB.prepare('SELECT role, text FROM messages WHERE project_id = ? ORDER BY id DESC LIMIT 7').bind(p.id).all()).results.reverse().slice(0, -1);
+    let working = doc;
+    let applied = 0;
+    const failed = [];
+    let say = '';
+    let refused = '';
+    const onEvent = (e) => {
+      if (e.type === 'open' && e.name === 'op') {
+        const w = (e.words && e.words[0]) || '';
+        const lab = pg.sections.find((s) => s.id === e.attrs.id)?.label || e.attrs.label || e.attrs.id || '';
+        send('step', { text: w === 'insert' ? `Adding ${lab.toLowerCase()}` : w === 'remove' ? `Removing ${lab.toLowerCase()}` : w === 'head' || e.attrs.id === '@head' ? 'Updating fonts and colours' : `Updating ${lab.toLowerCase()}` });
+        if (e.attrs.id && w !== 'insert') send('writing', { id: e.attrs.id });
+      } else if (e.type === 'block' && e.name === 'op') {
+        const op = { words: e.words, attrs: e.attrs, body: e.body };
+        if ((e.words && e.words[0]) === 'text') return; // only browsers send text ops, through /save
+        const r = applyOp(working, op, pageSlug);
+        if (r.error) { failed.push(e.attrs.id || '?'); return; }
+        working = r.doc;
+        applied++;
+        send('op', { op, page: pageSlug });
+      } else if (e.type === 'block' && e.name === 'say') {
+        say = textOf(e.body, 600);
+      } else if (e.type === 'block' && e.name === 'refuse') {
+        refused = textOf(e.body, 400);
+      }
+    };
+    const run = async (purpose, user) => {
+      let parser = createParser(onEvent);
+      const r = await streamText(env, {
+        tier, purpose, system: EDIT_SYSTEM, user, effort: env.EDIT_EFFORT,
+        onText: (t) => parser.feed(t),
+        onRestart: () => { parser = createParser(onEvent); },
+      });
+      parser.end();
+      await logCall(env, p.id, r.call);
+    };
+    try {
+      await run('edit', editUser({ markup: toMarkup(working, full), instruction, selection: sel, history, pageSlug }));
+      if (failed.length && !refused) {
+        const again = [...new Set(failed)].filter((x) => ids.has(x) || x === '@head');
+        failed.length = 0;
+        if (again.length) {
+          send('step', { text: 'Tidying up' });
+          const all = new Set(pg.sections.map((s) => `${pg.slug}/${s.id}`));
+          await run('repair', editUser({ markup: toMarkup(working, all), instruction: `${instruction}\n\n${REPAIR_NOTE(again)}`, selection: sel, history, pageSlug }));
+        }
+      }
+    } catch (err) {
+      if (err.call) await logCall(env, p.id, err.call);
+      if (!applied) { await give(); return aiFailed(send, err); }
+    }
+    if (refused) { await give(); send('refused', { message: refused }); return; }
+    if (!applied) {
+      await give();
+      const text = say || 'I couldn’t make that change. Try saying it another way, or select the element in the preview first.';
+      await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'assistant', text, null, Date.now()).run();
+      send('say', { text });
+      send('done', { version: null, usage: admin ? null : await usage(env, g.ip, g.fp) });
+      return;
+    }
+    const version = await saveVersion(env, p.id, p.head_n, working, 'edit', route.label || 'Edit');
+    const reply = say || 'Done.';
+    await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'assistant', reply, version.n, Date.now()).run();
+    send('done', { version, doc: working, say: reply, usage: admin ? null : await usage(env, g.ip, g.fp) });
+  });
+}
+
+/* ---------- projects ---------- */
+
+async function ownedProject(request, env, id) {
+  if (!/^[a-z0-9]{6,16}$/.test(id)) return fail(404, 'not_found', 'No such project');
+  const owner = request.headers.get('x-kb-owner') || '';
+  const p = await env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first();
+  if (!p) return fail(404, 'not_found', 'No such project');
+  if (!owner || (await sha256(owner)) !== p.owner_hash) {
+    if (!isAdmin(env, request)) return fail(403, 'forbidden', 'This project belongs to another browser.');
+  }
+  return p;
+}
+
+async function projectInfo(env, p) {
+  const [versions, messages, head] = await Promise.all([
+    env.DB.prepare('SELECT n, kind, label, created_at FROM versions WHERE project_id = ? ORDER BY n DESC LIMIT 100').bind(p.id).all(),
+    env.DB.prepare('SELECT role, text, version_n, created_at FROM messages WHERE project_id = ? ORDER BY id ASC LIMIT 200').bind(p.id).all(),
+    p.head_n ? env.DB.prepare('SELECT doc FROM versions WHERE project_id = ? AND n = ?').bind(p.id, p.head_n).first() : null,
+  ]);
+  const plan = p.plan ? JSON.parse(p.plan) : null;
+  return json({
+    project: { id: p.id, title: p.title, prompt: p.prompt, head_n: p.head_n, lang: p.lang, created_at: p.created_at, business_name: plan?.business_name || p.title },
+    doc: head ? JSON.parse(head.doc) : null,
+    versions: versions.results,
+    messages: messages.results,
+  });
+}
+
+async function save(request, env, p) {
+  const b = await body(request, 60_000);
+  const ops = Array.isArray(b.ops) ? b.ops.slice(0, 20) : [];
+  if (!ops.length) return fail(400, 'bad_request', 'Nothing to save');
+  const head = await env.DB.prepare('SELECT doc FROM versions WHERE project_id = ? AND n = ?').bind(p.id, p.head_n).first();
+  if (!head) return fail(409, 'no_version', 'Nothing to edit yet');
+  let doc = JSON.parse(head.doc);
+  for (const raw of ops) {
+    // Browsers may only send inline text edits.
+    const op = { words: ['text'], attrs: { id: String(raw?.attrs?.id || ''), path: String(raw?.attrs?.path || ''), tag: String(raw?.attrs?.tag || ''), was: String(raw?.attrs?.was || '').slice(0, 400), page: String(raw?.attrs?.page || 'home') }, body: String(raw?.body || '') };
+    const r = applyOp(doc, op, op.attrs.page);
+    if (r.error) return fail(409, 'stale', 'That text changed since; reload to edit it.', { detail: r.error });
+    doc = r.doc;
+  }
+  const version = await saveVersion(env, p.id, p.head_n, doc, 'manual', String(b.label || 'Text edit').slice(0, 60));
+  return json({ version, doc });
+}
+
+async function restore(request, env, p) {
+  const b = await body(request, 2000);
+  const n = Number(b.n);
+  const v = await env.DB.prepare('SELECT doc, label FROM versions WHERE project_id = ? AND n = ?').bind(p.id, n).first();
+  if (!v) return fail(404, 'not_found', 'No such version');
+  const doc = JSON.parse(v.doc);
+  const version = await saveVersion(env, p.id, p.head_n, doc, 'restore', `Restored v${n}`);
+  return json({ version, doc });
+}
+
+async function share(request, env, p) {
+  const b = await body(request, 2000);
+  const n = Number(b.n) || p.head_n;
+  if (!n) return fail(409, 'no_version', 'Nothing to share yet');
+  const ok = await env.DB.prepare('SELECT 1 FROM versions WHERE project_id = ? AND n = ?').bind(p.id, n).first();
+  if (!ok) return fail(404, 'not_found', 'No such version');
+  const origin = new URL(request.url).origin;
+  return json(await shareFor(env, p.id, n, origin));
+}
+
+async function shareFor(env, projectId, n, origin) {
+  const found = await env.DB.prepare('SELECT id FROM shares WHERE project_id = ? AND version_n = ?').bind(projectId, n).first();
+  const id = found ? found.id : rid(8);
+  if (!found) await env.DB.prepare('INSERT INTO shares (id, project_id, version_n, created_at) VALUES (?, ?, ?, ?)').bind(id, projectId, n, Date.now()).run();
+  return { id, url: `${origin}/p/${id}`, n };
+}
+
+async function shareRoute(request, env, ctx, id) {
+  const site = env.SITE_URL || new URL(request.url).origin;
+  const origin = new URL(request.url).origin;
+  const html = (s, status = 200, extra = {}) => new Response(s, {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex', 'content-security-policy': SHARE_CSP, 'referrer-policy': 'strict-origin-when-cross-origin', 'x-content-type-options': 'nosniff', ...extra },
+  });
+  if (!/^[a-z0-9]{6,12}$/.test(id)) return html(notFoundPage(site), 404);
+  const s = await env.DB.prepare('SELECT s.id, s.project_id, s.version_n, v.doc FROM shares s JOIN versions v ON v.project_id = s.project_id AND v.n = s.version_n WHERE s.id = ?').bind(id).first();
+  if (!s) return html(notFoundPage(site), 404);
+  ctx.waitUntil(env.DB.prepare('UPDATE shares SET views = views + 1 WHERE id = ?').bind(id).run().catch(() => {}));
+  return html(sharePage({ doc: JSON.parse(s.doc), shareId: id, site: origin }), 200, { 'cache-control': 'public, max-age=60' });
+}
+
+/* ---------- leads, payments ---------- */
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i;
+
+async function lead(request, env, ctx, admin) {
+  const b = await body(request, 30_000);
+  const kind = ['done_for_you', 'self_serve', 'save', 'waitlist'].includes(b.kind) ? b.kind : null;
+  if (!kind) return fail(400, 'bad_request', 'Unknown request');
+  const fp = cleanFp(b.fp);
+  const ip = await ipHash(env, request);
+  if (!admin && !(fp && (await checkPass(env, request.headers.get('x-kb-pass'), fp, ip)))) return fail(401, 'pass', 'Please confirm you are human first.');
+  const clean = (v, n) => String(v || '').trim().slice(0, n);
+  const L = {
+    id: rid(12), kind, name: clean(b.name, 120), email: clean(b.email, 200).toLowerCase(), phone: clean(b.phone, 40),
+    business: clean(b.business, 160), project_type: clean(b.project_type, 60), brief: clean(b.brief, 6000),
+  };
+  if (!EMAIL_RE.test(L.email)) return fail(400, 'email', 'Please enter a valid email address.');
+  if (kind === 'done_for_you' && L.name.length < 2) return fail(400, 'name', 'Please add your name.');
+
+  let project = null;
+  let shareUrl = null;
+  if (b.project) {
+    const p = await ownedProject(request, env, String(b.project));
+    if (!(p instanceof Response)) {
+      project = p;
+      if (p.head_n) shareUrl = (await shareFor(env, p.id, p.head_n, new URL(request.url).origin)).url;
+    }
+  }
+  const now = Date.now();
+  const status = kind === 'waitlist' ? 'waitlist' : 'new';
+  await env.DB.prepare(`INSERT INTO leads (id, kind, project_id, share_id, name, email, phone, business, project_type, brief, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(L.id, kind, project?.id || null, shareUrl ? shareUrl.split('/p/')[1] : null, L.name, L.email, L.phone, L.business, L.project_type, L.brief, status, now, now).run();
+
+  ctx.waitUntil((async () => {
+    const chat = project ? (await env.DB.prepare('SELECT role, text FROM messages WHERE project_id = ? ORDER BY id ASC LIMIT 60').bind(project.id).all()).results : [];
+    const subject = kind === 'done_for_you' ? `Kayro Build lead: ${L.business || L.name} wants it built`
+      : kind === 'self_serve' ? `Kayro Build: ${L.email} wants the self-serve plan`
+      : kind === 'save' ? `Kayro Build: ${L.email} saved a preview`
+      : `Kayro Build waitlist: ${L.email}`;
+    await sendEmail(env, { to: env.LEAD_TO || 'omarbaalbaki@kayrointer.com', subject, text: leadEmail({ lead: L, project, shareUrl, chat }), replyTo: L.email });
+    if (kind === 'save' && shareUrl) {
+      await sendEmail(env, { to: L.email, subject: `Your preview: ${project?.title || 'Kayro Build'}`, text: `Here is the link to your preview:\n${shareUrl}\n\nOpen it on any device. When you want the real thing, press "Make this real" on that page and Kayro will build it.\n\nKayro Interactive · Dubai\n${env.SITE_URL || ''}` });
+    }
+  })().catch((e) => console.error('lead email', e)));
+
+  return json({ lead: { id: L.id, kind, status }, share_url: shareUrl });
+}
+
+async function checkout(request, env) {
+  const b = await body(request, 4000);
+  const L = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(String(b.lead || '')).first();
+  if (!L) return fail(404, 'not_found', 'No such request');
+  const origin = new URL(request.url).origin;
+  const back = `${origin}/build?project=${encodeURIComponent(L.project_id || '')}&lead=${L.id}`;
+  if (L.kind === 'done_for_you') {
+    if (!stripeReady(env)) {
+      await env.DB.prepare("UPDATE leads SET status = 'checkout_stub', updated_at = ? WHERE id = ?").bind(Date.now(), L.id).run();
+      return json({ url: `${back}&deposit=stub`, stub: true });
+    }
+    const s = await depositCheckout(env, { lead: L, origin });
+    await env.DB.prepare("UPDATE leads SET status = 'checkout', stripe_session = ?, amount = ?, currency = ?, updated_at = ? WHERE id = ?").bind(s.id, DEPOSIT.amount, 'aed', Date.now(), L.id).run();
+    return json({ url: s.url });
+  }
+  if (L.kind === 'self_serve') {
+    if (env.SELF_SERVE_ENABLED !== '1' || !env.STRIPE_PRICE_SELF_SERVE || !stripeReady(env)) {
+      await env.DB.prepare("UPDATE leads SET status = 'waitlist', updated_at = ? WHERE id = ?").bind(Date.now(), L.id).run();
+      return json({ waitlist: true });
+    }
+    const s = await planCheckout(env, { lead: L, origin });
+    await env.DB.prepare("UPDATE leads SET status = 'checkout', stripe_session = ?, updated_at = ? WHERE id = ?").bind(s.id, Date.now(), L.id).run();
+    return json({ url: s.url });
+  }
+  return fail(400, 'bad_request', 'Nothing to pay for');
+}
+
+async function webhook(request, env, ctx) {
+  const raw = await request.text();
+  const ev = await verifyWebhook(env, raw, request.headers.get('stripe-signature'));
+  if (!ev) return fail(400, 'signature', 'Bad signature');
+  if (ev.type === 'checkout.session.completed') {
+    const s = ev.data?.object || {};
+    const leadId = s.metadata?.lead_id || s.client_reference_id;
+    const L = leadId ? await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(leadId).first() : null;
+    if (L && L.status !== 'paid' && L.status !== 'subscribed') {
+      const status = s.mode === 'subscription' ? 'subscribed' : 'paid';
+      await env.DB.batch([
+        env.DB.prepare('UPDATE leads SET status = ?, stripe_session = ?, amount = ?, currency = ?, updated_at = ? WHERE id = ?').bind(status, s.id || L.stripe_session, s.amount_total ?? L.amount, s.currency || L.currency, Date.now(), L.id),
+        env.DB.prepare('INSERT INTO events (name, project_id, props, created_at) VALUES (?, ?, ?, ?)').bind(status === 'paid' ? 'deposit_paid' : 'plan_started', L.project_id, JSON.stringify({ lead: L.id, amount: s.amount_total, currency: s.currency, livemode: ev.livemode }), Date.now()),
+      ]);
+      ctx.waitUntil((async () => {
+        const project = L.project_id ? await env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(L.project_id).first() : null;
+        const share = L.share_id ? `${env.SITE_URL || new URL(request.url).origin}/p/${L.share_id}` : null;
+        const what = status === 'paid' ? `Deposit paid: AED ${((s.amount_total || 0) / 100).toFixed(2)}${ev.livemode ? '' : ' (TEST MODE)'}` : `Self-serve plan started${ev.livemode ? '' : ' (TEST MODE)'}`;
+        await sendEmail(env, { to: env.LEAD_TO || 'omarbaalbaki@kayrointer.com', subject: `Kayro Build: ${what} · ${L.business || L.name || L.email}`, text: leadEmail({ lead: L, project, shareUrl: share, status: what }), replyTo: L.email });
+      })().catch((e) => console.error('webhook email', e)));
+    }
+  }
+  return json({ received: true });
+}
+
+/* ---------- analytics ---------- */
+
+async function event(request, env) {
+  const b = await body(request, 6000);
+  const name = String(b.name || '');
+  if (!EVENTS.has(name)) return fail(400, 'bad_request', 'Unknown event');
+  const props = b.props && typeof b.props === 'object' ? JSON.stringify(b.props).slice(0, 2000) : null;
+  const project = /^[a-z0-9]{6,16}$/.test(String(b.project || '')) ? b.project : null;
+  await env.DB.prepare('INSERT INTO events (name, project_id, props, fp, created_at) VALUES (?, ?, ?, ?, ?)').bind(name, project, props, cleanFp(b.fp) || null, Date.now()).run();
+  return json({ ok: true });
+}
+
+async function adminSummary(env) {
+  const since = Date.now() - 14 * 86400_000;
+  const [leads, spend, events, projects] = await Promise.all([
+    env.DB.prepare('SELECT id, kind, status, name, email, phone, business, project_id, share_id, created_at FROM leads ORDER BY created_at DESC LIMIT 50').all(),
+    env.DB.prepare('SELECT day, usd, calls FROM spend_daily ORDER BY day DESC LIMIT 14').all(),
+    env.DB.prepare('SELECT name, COUNT(*) AS n FROM events WHERE created_at > ? GROUP BY name ORDER BY n DESC').bind(since).all(),
+    env.DB.prepare('SELECT id, title, head_n, cost_usd, created_at FROM projects ORDER BY created_at DESC LIMIT 30').all(),
+  ]);
+  return json({ today: day(), leads: leads.results, spend: spend.results, events_14d: events.results, projects: projects.results });
+}

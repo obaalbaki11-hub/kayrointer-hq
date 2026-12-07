@@ -1,0 +1,16 @@
+{
+  "name": "kayro-build",
+  "private": true,
+  "type": "module",
+  "description": "Kayro Build: prompt-to-live-preview builder for kayrointer.com (Cloudflare Worker + D1)",
+  "scripts": {
+    "site": "node scripts/copy-site.mjs",
+    "db:init": "wrangler d1 execute kayro_build --local --file=schema.sql",
+    "dev": "node scripts/copy-site.mjs && wrangler dev --port 8798 --ip 127.0.0.1",
+    "test:unit": "node --test test/doc.test.mjs",
+    "test:flow": "node test/flow.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}

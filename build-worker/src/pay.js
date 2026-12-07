@@ -1,0 +1,119 @@
+/* Stripe Checkout (deposit and self-serve plan), webhook verification, and lead emails. */
+import { hmacHex, safeEqual } from './util.js';
+
+export const DEPOSIT = { amount: 50000, currency: 'aed' }; // AED 500.00, in fils
+
+async function stripe(env, path, params) {
+  const r = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(params),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data?.error?.message || `Stripe ${r.status}`), { status: 502 });
+  return data;
+}
+
+export const stripeReady = (env) => !!env.STRIPE_SECRET_KEY;
+export const stripeTestMode = (env) => String(env.STRIPE_SECRET_KEY || '').startsWith('sk_test_');
+
+/** Checkout for the refundable AED 500 deposit. */
+export async function depositCheckout(env, { lead, origin }) {
+  const back = `${origin}/build?project=${encodeURIComponent(lead.project_id || '')}`;
+  return stripe(env, 'checkout/sessions', {
+    mode: 'payment',
+    'line_items[0][quantity]': '1',
+    'line_items[0][price_data][currency]': DEPOSIT.currency,
+    'line_items[0][price_data][unit_amount]': String(DEPOSIT.amount),
+    'line_items[0][price_data][product_data][name]': 'Kayro build deposit (refundable)',
+    'line_items[0][price_data][product_data][description]': 'Credited to your project. Fully refunded if you do not approve the preview Kayro builds for you.',
+    ...(lead.email ? { customer_email: lead.email } : {}),
+    client_reference_id: lead.id,
+    'metadata[lead_id]': lead.id,
+    'metadata[kind]': 'deposit',
+    'payment_intent_data[metadata][lead_id]': lead.id,
+    'payment_intent_data[description]': `Kayro build deposit for ${lead.business || lead.name || lead.id}`,
+    success_url: `${back}&deposit=paid&lead=${lead.id}`,
+    cancel_url: `${back}&deposit=cancelled&lead=${lead.id}`,
+  });
+}
+
+/** Checkout for the AED 99/month self-serve plan (only with SELF_SERVE_ENABLED=1 and a price id). */
+export async function planCheckout(env, { lead, origin }) {
+  const back = `${origin}/build?project=${encodeURIComponent(lead.project_id || '')}`;
+  return stripe(env, 'checkout/sessions', {
+    mode: 'subscription',
+    'line_items[0][price]': env.STRIPE_PRICE_SELF_SERVE,
+    'line_items[0][quantity]': '1',
+    ...(lead.email ? { customer_email: lead.email } : {}),
+    client_reference_id: lead.id,
+    'metadata[lead_id]': lead.id,
+    'metadata[kind]': 'self_serve',
+    'subscription_data[metadata][lead_id]': lead.id,
+    success_url: `${back}&plan=active&lead=${lead.id}`,
+    cancel_url: `${back}&plan=cancelled&lead=${lead.id}`,
+  });
+}
+
+/** Verifies a Stripe webhook signature (v1 scheme, 5-minute tolerance). Returns the event or null. */
+export async function verifyWebhook(env, raw, header) {
+  if (!env.STRIPE_WEBHOOK_SECRET || !header) return null;
+  const parts = Object.fromEntries(header.split(',').map((kv) => kv.split('=').map((s) => s.trim())).filter((p) => p.length === 2 && p[0] !== 'v1'));
+  const sigs = header.split(',').map((s) => s.trim()).filter((s) => s.startsWith('v1=')).map((s) => s.slice(3));
+  const t = Number(parts.t);
+  if (!t || Math.abs(Date.now() / 1000 - t) > 300) return null;
+  const expected = await hmacHex(env.STRIPE_WEBHOOK_SECRET, `${t}.${raw}`);
+  if (!sigs.some((s) => safeEqual(s, expected))) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+/* ---------- email ---------- */
+
+export async function sendEmail(env, { to, subject, text, replyTo }) {
+  if (!env.RESEND_KEY) {
+    console.log(`[email not sent: RESEND_KEY unset] to=${to} subject=${subject}\n${text}`);
+    return { ok: false, skipped: true };
+  }
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.RESEND_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: env.EMAIL_FROM || 'Kayro Build <onboarding@resend.dev>', to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+    signal: AbortSignal.timeout(15000),
+  }).catch((e) => ({ ok: false, statusText: String(e) }));
+  if (!r.ok) console.error('email failed', r.status, r.statusText);
+  return { ok: !!r.ok };
+}
+
+const KIND_NAMES = {
+  done_for_you: 'Kayro builds it',
+  self_serve: 'Build it yourself (AED 99/month)',
+  save: 'Saved their preview',
+  waitlist: 'Waitlist (builder at capacity)',
+};
+
+export function leadEmail({ lead, project, shareUrl, chat, costUsd, status }) {
+  const lines = [
+    `${KIND_NAMES[lead.kind] || lead.kind}${status ? ` · ${status}` : ''}`,
+    '',
+    `Name:      ${lead.name || '-'}`,
+    `Email:     ${lead.email || '-'}`,
+    `Phone:     ${lead.phone || '-'}`,
+    `Business:  ${lead.business || '-'}`,
+    `Type:      ${lead.project_type || '-'}`,
+    '',
+    'Brief:',
+    lead.brief || '-',
+    '',
+    `Preview:   ${shareUrl || '-'}`,
+  ];
+  if (project) {
+    lines.push(`Project:   ${project.id} · ${project.title || ''} · ${project.head_n} versions · AI cost $${Number(costUsd ?? project.cost_usd ?? 0).toFixed(3)}`);
+    lines.push('', 'First prompt:', project.prompt);
+  }
+  if (chat && chat.length) {
+    lines.push('', 'Chat:');
+    for (const m of chat.slice(-30)) lines.push(`${m.role === 'user' ? 'Visitor' : 'Kayro  '}: ${m.text}`);
+  }
+  lines.push('', `Lead id: ${lead.id}`);
+  return lines.join('\n');
+}

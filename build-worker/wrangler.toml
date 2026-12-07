@@ -1,0 +1,65 @@
+# Kayro Build: the API behind kayrointer.com/build and the share pages at /p/{id}.
+#
+# Local:   npm install && npm run db:init && npm run dev   (see README.md)
+# Staging: wrangler deploy serves the whole site plus the builder on kayro-build.<account>.workers.dev
+#          (noindex). Production routes on kayrointer.com are added only when Omar says so.
+
+name = "kayro-build"
+main = "src/index.js"
+compatibility_date = "2026-10-20"
+compatibility_flags = ["nodejs_compat"]
+
+# The site files are copied into ./public by `npm run site` (scripts/copy-site.mjs).
+# The Worker answers /api/* and /p/* first; everything else is a static file.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/p/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kayro_build"
+# Placeholder for local dev. Before a deploy: `wrangler d1 create kayro_build` and paste the id here.
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+# Feature flag: the builder answers only when this is "1". Keep "0" until Omar says go.
+BUILD_ENABLED = "0"
+# Self-serve plan (AED 99/month). "0" shows an early-access list instead of a checkout.
+SELF_SERVE_ENABLED = "0"
+# Models: a strong one for whole pages and big edits, a fast one for plans, routing and small edits.
+MODEL_STRONG = "claude-opus-5-5"
+MODEL_FAST = "claude-haiku-5-5"
+GEN_EFFORT = "low"
+EDIT_EFFORT = "low"
+# "1" runs the strong model in fast mode (about 2.5x faster output at 2x the price).
+# Needed to show a full page in under ~40 s.
+STRONG_FAST_MODE = "1"
+# Limits per visitor per day (IP and device are each counted), and a global spend cap in USD.
+ANON_GEN_LIMIT = "3"
+ANON_EDIT_LIMIT = "10"
+DAILY_SPEND_CAP_USD = "25"
+MAX_OUTPUT_CHARS = "160000"
+# Where lead summaries go.
+LEAD_TO = "omarbaalbaki@kayrointer.com"
+EMAIL_FROM = "Kayro Build <build@kayrointer.com>"
+SITE_URL = "https://kayrointer.com"
+
+# Secrets (wrangler secret put NAME; for local dev put them in .dev.vars):
+#   ANTHROPIC_API_KEY      Claude API key (server-side only)
+#   TURNSTILE_SITE_KEY     public, but kept with the secret so test and live keys switch together
+#   TURNSTILE_SECRET
+#   PASS_SECRET            any long random string; signs the "human" pass after Turnstile
+#   IP_SALT                any long random string; IPs are stored only as salted hashes
+#   STRIPE_SECRET_KEY      sk_test_... until launch
+#   STRIPE_WEBHOOK_SECRET  whsec_...
+#   STRIPE_PRICE_SELF_SERVE  price id of the AED 99/month plan (only with SELF_SERVE_ENABLED=1)
+#   RESEND_KEY             sends the lead emails; without it they are only logged
+#   ADMIN_TOKEN            lets Omar skip the visitor limits (header X-KB-Admin)
+#   KB_MOCK                "1" streams a built-in sample page instead of calling Claude (tests, demos)
+
+# Production routes, added only on Omar's go-ahead:
+# routes = [
+#   { pattern = "kayrointer.com/api/build/*", zone_name = "kayrointer.com" },
+#   { pattern = "kayrointer.com/p/*", zone_name = "kayrointer.com" },
+# ]
