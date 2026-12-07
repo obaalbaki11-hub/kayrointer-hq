@@ -282,6 +282,12 @@ footer .mark{color:#fff}
   .fl{gap:0 22px}
   .f-bot{padding-top:16px}
 }
+/* Kayro Build entry (shown only when the builder is on) */
+.kb-hero{display:flex;gap:8px;width:100%;max-width:540px;padding:6px;border:1px solid var(--line2);border-radius:12px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.kb-hero:focus-within{border-color:var(--acc);box-shadow:0 0 0 4px rgba(14,97,255,.12)}
+.kb-hero input{flex:1;min-width:0;min-height:44px;padding:0 10px;border:0;background:transparent;font:inherit;font-size:16px;color:var(--ink);outline:none}
+.kb-hero input::placeholder{color:#5F6B7A}
+.kb-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -295,11 +301,11 @@ footer .mark{color:#fff}
     </a>
     <div class="links">
       <a href="#work">Work</a><a href="#systems">Systems</a><a href="#audit">Audits</a>
-    <a href="#clipping">Clipping</a><a href="#process">Process</a><a href="/about">About</a><a href="#contact">Contact</a>
+    <a href="#clipping">Clipping</a><a href="#process">Process</a><a href="/about">About</a><a href="/build" data-kb-build hidden>Build</a><a href="#contact">Contact</a>
     </div>
     <div class="nav-r">
       <button class="menu-btn" id="mb" type="button" aria-expanded="false" aria-controls="mm">Menu</button>
-      <a class="btn pri sm" href="#contact">Start a project</a>
+      <a class="btn pri sm" href="#contact" data-kb-cta>Start a project</a>
     </div>
   </div>
   <div class="mm wrap" id="mm" hidden>
@@ -309,8 +315,9 @@ footer .mark{color:#fff}
     <a href="#clipping">Clipping</a>
     <a href="#process">Process</a>
     <a href="/about">About</a>
+    <a href="/build" data-kb-build hidden>Build</a>
     <a href="#contact">Contact</a>
-    <a class="btn pri" href="#contact">Start a project</a>
+    <a class="btn pri" href="#contact" data-kb-cta>Start a project</a>
   </div>
 </nav>
 
@@ -323,9 +330,14 @@ footer .mark{color:#fff}
       <h1>We build it like we have to run it.</h1>
       <p class="lede">Kayro runs its own ventures, and builds brands, websites, games and AI systems for clients to the same standard. One team, from written scope to launch.</p>
       <div class="ctas">
-        <a class="btn pri" href="#contact">Start a project <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
+        <a class="btn pri" href="#contact" data-kb-cta>Start a project <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></a>
         <a class="btn ghost" href="#work">See the work</a>
       </div>
+      <form class="kb-hero" id="kb-hero" action="/build" method="get" hidden>
+        <label class="kb-sr" for="kb-q">Describe your site and see a live preview</label>
+        <input id="kb-q" name="q" maxlength="300" autocomplete="off" placeholder="Or describe your business to see it live">
+        <button class="btn pri sm" type="submit">Preview <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
+      </form>
       <div class="tick"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.2 3.2L14 6"/></svg><span>Written scope and a fixed timeline after one call.</span></div>
     </div>
     <div class="sel sel-work" aria-label="Selected work">
@@ -580,7 +592,7 @@ footer .mark{color:#fff}
     <div class="f-top">
       <a class="mark" href="#top" aria-label="Kayro Interactive, back to top"><span>Kayro Interactive</span></a>
       <div class="fl"><a href="#work">Work</a><a href="#systems">Systems</a><a href="#audit">Audits</a>
-    <a href="#clipping">Clipping</a><a href="/about">About</a><a href="#contact">Contact</a><a href="privacy.html">Privacy</a></div>
+    <a href="#clipping">Clipping</a><a href="/about">About</a><a href="/build" data-kb-build hidden>Build</a><a href="#contact">Contact</a><a href="privacy.html">Privacy</a></div>
     </div>
     <div class="f-bot">
       <span>© 2026 Kayro Interactive · Dubai, UAE</span>
@@ -620,6 +632,16 @@ footer .mark{color:#fff}
     function sel(){var r=document.createRange();r.selectNodeContents($('#out'));var x=getSelection();x.removeAllRanges();x.addRange(r)}
     try{navigator.clipboard.writeText(t).then(done,sel)}catch(e){sel()}
   });
+
+  /* ---------- Kayro Build: links appear only when the builder answers ---------- */
+  try{
+    fetch('/api/build/config',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(c){
+      if(!c||!c.enabled)return;
+      $$('[data-kb-build]').forEach(function(a){a.hidden=false});
+      $$('[data-kb-cta]').forEach(function(a){a.href='/build'});
+      var f=$('#kb-hero');if(f)f.hidden=false;
+    }).catch(function(){});
+  }catch(e){}
 })();
 </script>
 </body>
