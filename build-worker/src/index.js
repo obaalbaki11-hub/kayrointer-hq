@@ -314,14 +314,10 @@ async function edit(request, env, ctx, admin) {
     send('route', { tier, label: route.label });
     send('step', { text: tier === 'strong' ? 'Reworking the design' : 'Making the change' });
 
-    // What the editor sees in full: small edits get the targeted sections, large ones the whole page.
-    const full = new Set();
+    // The editor sees the whole current page (so "everywhere" really means everywhere; reading it costs
+    // the fast model about a fifth of a cent); other pages appear as one-line outlines.
     const ids = new Set(pg.sections.map((s) => s.id));
-    if (tier === 'fast') {
-      for (const t of route.targets || []) if (ids.has(t)) full.add(`${pg.slug}/${t}`);
-      if (sel && ids.has(sel.section)) full.add(`${pg.slug}/${sel.section}`);
-    }
-    if (!full.size) for (const s of pg.sections) full.add(`${pg.slug}/${s.id}`);
+    const full = new Set(pg.sections.map((s) => `${pg.slug}/${s.id}`));
 
     const history = (await env.DB.prepare('SELECT role, text FROM messages WHERE project_id = ? ORDER BY id DESC LIMIT 7').bind(p.id).all()).results.reverse().slice(0, -1);
     let working = doc;

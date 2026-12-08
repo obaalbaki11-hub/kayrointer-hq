@@ -432,5 +432,6 @@ export function frameRuntime(opts) {
 
 /** The runtime as a string to inline into a page. */
 export function runtimeSource(opts) {
-  return '(' + frameRuntime.toString() + ')(' + JSON.stringify(opts || {}) + ');';
+  // Bundlers (wrangler's esbuild) may wrap inner functions in __name(); give the inlined copy its own.
+  return '(function(){var __name=function(t){return t};(' + frameRuntime.toString() + ')(' + JSON.stringify(opts || {}) + ');})();';
 }

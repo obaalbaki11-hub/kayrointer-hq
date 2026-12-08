@@ -134,6 +134,7 @@ async function main() {
   const html = await page.text();
   ok(page.status === 200 && html.includes('Built with Kayro') && html.includes('Make this real'), 'share page has the badge and Make this real');
   ok(/sandbox="allow-scripts allow-forms"/.test(html) && !/allow-same-origin/.test(html), 'share page runs the preview in a sandbox without same-origin');
+  ok(html.includes('var __name=function'), 'share page runtime carries its own __name shim (bundled code needs it)');
   ok((page.headers.get('content-security-policy') || '').includes("connect-src 'none'") && page.headers.get('x-robots-tag') === 'noindex', 'share page sends CSP and noindex');
   ok((await fetch(`${BASE}/p/zzzzzzzz`)).status === 404, 'unknown share id is a designed 404');
 

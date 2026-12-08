@@ -139,8 +139,12 @@ export async function streamText(env, { tier, purpose, system, user, effort, max
     const stream = strong
       ? c.beta.messages.stream({ ...base, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', ...(speed ? { speed } : {}) }, { signal })
       : c.messages.stream({ ...base, thinking: { type: 'disabled' } }, { signal });
+    const debug = env.KB_DEBUG === '1' ? (s) => console.log(`[stream ${purpose}] +${((Date.now() - started) / 1000).toFixed(1)}s ${s} (text ${text.length})`) : null;
     try {
       for await (const ev of stream) {
+        if (debug && ev.type === 'content_block_start') debug(`start ${ev.content_block.type}`);
+        if (debug && ev.type === 'content_block_stop') debug('stop');
+        if (debug && ev.type === 'content_block_delta' && ev.delta.type === 'text_delta' && text.length % 4000 < ev.delta.text.length) debug('text');
         // A server-side fallback re-runs the whole answer on another model: start over.
         if (ev.type === 'content_block_start' && ev.content_block.type === 'fallback') {
           text = '';

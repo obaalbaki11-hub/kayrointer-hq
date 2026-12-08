@@ -45,6 +45,22 @@ operation blocks that both the Worker and the browser apply with the same code. 
 get one automatic repair pass. Inline text edits typed into the preview are saved without an AI call, as a
 `text` op that only allows text and inline tags.
 
+## Measured on real Claude (8 Dec 2026, local, fast mode)
+
+| | Time | Cost |
+|---|---|---|
+| Plan (Haiku) | 3–4 s; the neutral skeleton shows at once, the branded one when the plan lands | $0.0003 |
+| New page (Opus, fast mode) | first section 8–18 s, full page 34–54 s (one run stalled at 80 s, an API hiccup) | $0.47–0.78 |
+| Small edit (route + Haiku patch) | 3–5 s | $0.0003–0.002 |
+| Large edit (route + Opus) | about 8 s for a new section | about $0.26 |
+
+A page is 25–35 KB of Tailwind HTML, about 12,000–18,000 output tokens; that, not thinking, is the cost.
+With `STRONG_FAST_MODE=0` a page costs about half and takes about 2.5 times as long.
+
+Pages use no photos. Random placeholder photos (picsum) put a frog on a café's hero and a laptop on a
+dental portal, so the prompt now builds visuals from the product's own UI, quiet CSS art and designed tiles
+(material-toned gradients with names or initials). `KB_DEBUG=1` logs stream timings per block.
+
 ## Run it locally
 
 ```bash
@@ -78,13 +94,13 @@ With `KB_MOCK=0` and an `ANTHROPIC_API_KEY` in `.dev.vars`, it calls Claude for 
 | `STRIPE_PRICE_SELF_SERVE` | secret | price id of the AED 99/month plan |
 | `RESEND_KEY` | secret | sends lead emails; without it they are only logged |
 | `ADMIN_TOKEN` | secret | header `X-KB-Admin`: skips limits, opens `/api/build/admin/summary` |
-| `KB_MOCK`, `KB_MOCK_DELAY` | dev only | sample page instead of Claude; ms between streamed chunks |
+| `KB_MOCK`, `KB_MOCK_DELAY`, `KB_DEBUG` | dev only | sample page instead of Claude; ms between streamed chunks; stream timing log |
 
 ## Tests
 
 ```bash
 npm run test:unit                     # document model, parser, ops, sanitiser (no server needed)
-npm run test:flow                     # full flow against the running dev server (37 checks)
+npm run test:flow                     # full flow against the running dev server (38 checks)
 ```
 
 The flow test covers prompt, streamed preview, owner checks, small and large chat edits, a question,

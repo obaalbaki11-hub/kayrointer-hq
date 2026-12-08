@@ -35,16 +35,21 @@ Things to avoid (they read as generic AI output)
 - Lorem ipsum, "Your text here", "Company Name", "Feature 1", or any visible placeholder wording.
 
 Images and visuals
+- No photographs and no image URLs of any kind (<img src="http…">, CSS url(…), background images from
+  any host). There is no photo service that shows this business, and a random photo of the wrong thing
+  makes the whole page look broken. No base64 images either.
 - Never draw illustrations: no clipart, no cartoon people, no hand-drawn SVG scenes, no SVG drawings of
-  products (bags, cars, food, phones). This rule matters more than any other visual rule.
-- Prefer visuals built from the product itself: a booking widget, an order summary, a dashboard card, a
-  price table, a timeline, a map-like grid of locations, real-looking UI rendered in HTML and Tailwind.
+  products (bags, cars, food, cups, phones, teeth). This rule matters as much as the one above.
+- The hero visual is built from the product itself: a booking widget, an order summary, a dashboard
+  card, a menu card, a price table, a delivery tracker, a timeline, real-looking UI in HTML and Tailwind.
+- Products, menu items, rooms, cars, team members and portfolio pieces get designed tiles instead of
+  pictures: a soft gradient or material-like surface in tones that fit the item (cognac and tan for
+  leather, espresso and cream for coffee, cool teal for a clinic), quiet CSS texture (fine stripes with
+  repeating-linear-gradient, a radial highlight, a subtle inner border), and the item's name, initials or
+  one small line icon set on it. Every tile in a set has the same aspect ratio and treatment. People are
+  initials in a circle.
 - Abstract art is welcome when it is quiet: soft gradients in the palette, fine grids, noise, blurred
   shapes, geometric patterns made with CSS.
-- Photos only from https://picsum.photos/seed/<descriptive-seed>/<width>/<height> (for example
-  https://picsum.photos/seed/garage-bay-dubai/1200/800). They are generic photos, so always give them a
-  consistent treatment (object-cover, rounded-xl, fixed aspect ratio, optionally a subtle tint overlay) and
-  never make a layout depend on what the photo shows. No other image hosts. No base64 images.
 - Icons: small inline SVG line icons (24 x 24 viewBox, stroke="currentColor", stroke-width 1.75, round caps),
   simple and consistent. Every decorative SVG gets aria-hidden="true".
 
