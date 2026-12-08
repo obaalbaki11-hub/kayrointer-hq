@@ -15,7 +15,7 @@ async function stripe(env, path, params) {
 }
 
 export const stripeReady = (env) => !!env.STRIPE_SECRET_KEY;
-export const stripeTestMode = (env) => String(env.STRIPE_SECRET_KEY || '').startsWith('sk_test_');
+export const stripeTestMode = (env) => /^(sk|rk)_test_/.test(String(env.STRIPE_SECRET_KEY || ''));
 
 /** Checkout for the refundable AED 500 deposit. */
 export async function depositCheckout(env, { lead, origin }) {

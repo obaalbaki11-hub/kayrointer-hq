@@ -552,22 +552,33 @@ async function webhook(request, env, ctx) {
   const raw = await request.text();
   const ev = await verifyWebhook(env, raw, request.headers.get('stripe-signature'));
   if (!ev) return fail(400, 'signature', 'Bad signature');
-  if (ev.type === 'checkout.session.completed') {
+  // checkout.session.completed can arrive before a delayed payment method settles: only payment_status
+  // "paid" counts; the async_payment_* events settle the rest.
+  const SESSION_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'];
+  if (SESSION_EVENTS.includes(ev.type)) {
     const s = ev.data?.object || {};
     const leadId = s.metadata?.lead_id || s.client_reference_id;
     const L = leadId ? await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(leadId).first() : null;
     if (L && L.status !== 'paid' && L.status !== 'subscribed') {
-      const status = s.mode === 'subscription' ? 'subscribed' : 'paid';
+      const settled = s.payment_status === 'paid' || s.payment_status === 'no_payment_required';
+      const status = ev.type === 'checkout.session.async_payment_failed' ? 'payment_failed'
+        : !settled ? 'processing'
+        : s.mode === 'subscription' ? 'subscribed' : 'paid';
+      const done = status === 'paid' || status === 'subscribed';
       await env.DB.batch([
         env.DB.prepare('UPDATE leads SET status = ?, stripe_session = ?, amount = ?, currency = ?, updated_at = ? WHERE id = ?').bind(status, s.id || L.stripe_session, s.amount_total ?? L.amount, s.currency || L.currency, Date.now(), L.id),
-        env.DB.prepare('INSERT INTO events (name, project_id, props, created_at) VALUES (?, ?, ?, ?)').bind(status === 'paid' ? 'deposit_paid' : 'plan_started', L.project_id, JSON.stringify({ lead: L.id, amount: s.amount_total, currency: s.currency, livemode: ev.livemode }), Date.now()),
+        ...(done ? [env.DB.prepare('INSERT INTO events (name, project_id, props, created_at) VALUES (?, ?, ?, ?)').bind(status === 'paid' ? 'deposit_paid' : 'plan_started', L.project_id, JSON.stringify({ lead: L.id, amount: s.amount_total, currency: s.currency, livemode: ev.livemode }), Date.now())] : []),
       ]);
-      ctx.waitUntil((async () => {
-        const project = L.project_id ? await env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(L.project_id).first() : null;
-        const share = L.share_id ? `${env.SITE_URL || new URL(request.url).origin}/p/${L.share_id}` : null;
-        const what = status === 'paid' ? `Deposit paid: AED ${((s.amount_total || 0) / 100).toFixed(2)}${ev.livemode ? '' : ' (TEST MODE)'}` : `Self-serve plan started${ev.livemode ? '' : ' (TEST MODE)'}`;
-        await sendEmail(env, { to: env.LEAD_TO || 'omarbaalbaki@kayrointer.com', subject: `Kayro Build: ${what} · ${L.business || L.name || L.email}`, text: leadEmail({ lead: L, project, shareUrl: share, status: what }), replyTo: L.email });
-      })().catch((e) => console.error('webhook email', e)));
+      if (done || status === 'payment_failed') {
+        ctx.waitUntil((async () => {
+          const project = L.project_id ? await env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(L.project_id).first() : null;
+          const share = L.share_id ? `${env.SITE_URL || new URL(request.url).origin}/p/${L.share_id}` : null;
+          const test = ev.livemode ? '' : ' (TEST MODE)';
+          const what = status === 'paid' ? `Deposit paid: AED ${((s.amount_total || 0) / 100).toFixed(2)}${test}`
+            : status === 'subscribed' ? `Self-serve plan started${test}` : `Deposit payment failed${test}`;
+          await sendEmail(env, { to: env.LEAD_TO || 'omarbaalbaki@kayrointer.com', subject: `Kayro Build: ${what} · ${L.business || L.name || L.email}`, text: leadEmail({ lead: L, project, shareUrl: share, status: what }), replyTo: L.email });
+        })().catch((e) => console.error('webhook email', e)));
+      }
     }
   }
   return json({ received: true });

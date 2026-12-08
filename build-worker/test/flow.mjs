@@ -147,10 +147,16 @@ async function main() {
   if (cfg.data.payments === 'stub') ok(co.status === 200 && co.data.stub && co.data.url.includes('deposit=stub'), 'no Stripe key: checkout returns the stub');
   else ok(co.status === 200 && /^https:\/\/checkout\.stripe\.com\//.test(co.data.url), `Stripe Checkout session created (${cfg.data.payments} mode)`);
 
-  const fake = { id: 'evt_test', type: 'checkout.session.completed', livemode: false, data: { object: { id: 'cs_test_local', mode: 'payment', amount_total: 50000, currency: 'aed', client_reference_id: ld.data.lead.id, metadata: { lead_id: ld.data.lead.id } } } };
+  const fake = { id: 'evt_test', type: 'checkout.session.completed', livemode: false, data: { object: { id: 'cs_test_local', mode: 'payment', payment_status: 'paid', amount_total: 50000, currency: 'aed', client_reference_id: ld.data.lead.id, metadata: { lead_id: ld.data.lead.id } } } };
   const raw = JSON.stringify(fake);
   const t = Math.floor(Date.now() / 1000);
   const sig = createHmac('sha256', WHSEC).update(`${t}.${raw}`).digest('hex');
+  const unpaid = { ...fake, id: 'evt_test_unpaid', data: { object: { ...fake.data.object, payment_status: 'unpaid' } } };
+  const rawU = JSON.stringify(unpaid);
+  const sigU = createHmac('sha256', WHSEC).update(`${t}.${rawU}`).digest('hex');
+  await fetch(`${BASE}/api/build/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': `t=${t},v1=${sigU}` }, body: rawU });
+  const mid = await call('admin/summary', { h: { 'x-kb-admin': ADMIN } });
+  ok((mid.data.leads || []).find((l) => l.id === ld.data.lead.id)?.status === 'processing', 'a completed but unpaid checkout is marked processing, not paid');
   const forged = await fetch(`${BASE}/api/build/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': `t=${t},v1=${'0'.repeat(64)}` }, body: raw });
   ok(forged.status === 400, 'a webhook with a bad signature is rejected');
   const wh = await fetch(`${BASE}/api/build/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': `t=${t},v1=${sig}` }, body: raw });
