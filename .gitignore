@@ -5,3 +5,4 @@ build-worker/public/
 build-worker/.wrangler/
 build-worker/.dev.vars
 build-worker/screenshots/
+build-worker/.staging.env

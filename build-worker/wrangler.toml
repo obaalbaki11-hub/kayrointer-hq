@@ -19,8 +19,8 @@ run_worker_first = ["/api/*", "/p/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "kayro_build"
-# Placeholder for local dev. Before a deploy: `wrangler d1 create kayro_build` and paste the id here.
-database_id = "00000000-0000-0000-0000-000000000000"
+# Created 2026-12-08 on the Kayro Cloudflare account (local dev uses its own local copy).
+database_id = "ed38c68c-26ad-44e1-b3f6-35bbb0ad9708"
 
 [vars]
 # Feature flag: the builder answers only when this is "1". Keep "0" until Omar says go.
