@@ -87,12 +87,17 @@ function tidyPlan(p) {
     seen.add(id);
     sections.push({ id, label: String(s.label || id).replace(/"/g, '').slice(0, 40) });
   }
-  if (!sections.length || sections[0].id !== 'nav') sections.unshift({ id: 'nav', label: 'Navigation' });
-  if (!sections.find((s) => s.id === 'footer')) sections.push({ id: 'footer', label: 'Footer' });
+  const SERVICES = ['website', 'app', 'ai_agent', 'erp', 'clipping', 'brand', 'game', 'audit'];
+  const service = SERVICES.includes(p.service) ? p.service : 'website';
+  const layout = ['app', 'ai_agent', 'erp'].includes(service) ? 'app' : 'site';
+  if (!sections.length || sections[0].id !== 'nav') sections.unshift({ id: 'nav', label: layout === 'app' ? 'App shell' : 'Navigation' });
+  if (layout === 'site' && !sections.find((s) => s.id === 'footer')) sections.push({ id: 'footer', label: 'Footer' });
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
   const pal = p.palette || {};
   return {
     ...p,
+    service,
+    layout,
     dir: p.dir === 'rtl' ? 'rtl' : 'ltr',
     sections: sections.slice(0, 10),
     palette: {

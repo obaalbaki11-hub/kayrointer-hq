@@ -157,8 +157,16 @@ async function generate(request, env, ctx, admin) {
       send('refused', { message: plan.refusal || REFUSAL });
       return;
     }
+    if (plan.service === 'audit') {
+      // Audits are their own service: nothing is generated and the free preview is handed back.
+      await give();
+      send('audit', { message: plan.language === 'ar'
+        ? 'نراجع المواقع والمتاجر القائمة كخدمة مستقلة: أرسل رابطك وسنرسل لك تقريراً بما يجب إصلاحه.'
+        : 'Kayro audits existing websites and stores as a separate service: send us your link and we will send back what to fix, in order.' });
+      return;
+    }
     await env.DB.prepare('UPDATE projects SET plan = ?, title = ?, lang = ? WHERE id = ?').bind(JSON.stringify(plan), plan.business_name, plan.language, id).run();
-    send('plan', { business_name: plan.business_name, summary: plan.summary, palette: plan.palette, fonts: plan.fonts, sections: plan.sections, dir: plan.dir, language: plan.language, kind: plan.kind });
+    send('plan', { business_name: plan.business_name, summary: plan.summary, palette: plan.palette, fonts: plan.fonts, sections: plan.sections, dir: plan.dir, language: plan.language, kind: plan.kind, service: plan.service, layout: plan.layout });
     send('step', { text: 'Designing your homepage' });
 
     let doc = newDoc({ title: plan.business_name, lang: plan.language, dir: plan.dir });
@@ -193,7 +201,7 @@ async function generate(request, env, ctx, admin) {
     let parser = createParser(onEvent);
     try {
       const r = await streamText(env, {
-        tier: 'strong', purpose: 'generate', system: GENERATE_SYSTEM, user: generateUser(prompt, plan), effort: env.GEN_EFFORT,
+        tier: 'strong', purpose: 'generate', system: GENERATE_SYSTEM, user: generateUser(prompt, plan, today()), effort: env.GEN_EFFORT,
         onText: (t) => parser.feed(t),
         onRestart: () => {
           parser = createParser(onEvent);
@@ -224,6 +232,11 @@ async function generate(request, env, ctx, admin) {
     ]);
     send('done', { version, doc, say, truncated, usage: admin ? null : await usage(env, g.ip, g.fp) });
   });
+}
+
+/** "Wednesday, 9 December 2026", in Dubai time. */
+function today() {
+  return new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Dubai', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function stepFor(id, label) {
@@ -356,7 +369,7 @@ async function edit(request, env, ctx, admin) {
       await logCall(env, p.id, r.call);
     };
     try {
-      await run('edit', editUser({ markup: toMarkup(working, full), instruction, selection: sel, history, pageSlug }));
+      await run('edit', editUser({ markup: toMarkup(working, full), instruction, selection: sel, history, pageSlug, today: today() }));
       if (failed.length && !refused) {
         const again = [...new Set(failed)].filter((x) => ids.has(x) || x === '@head');
         failed.length = 0;
@@ -407,7 +420,7 @@ async function projectInfo(env, p) {
   ]);
   const plan = p.plan ? JSON.parse(p.plan) : null;
   return json({
-    project: { id: p.id, title: p.title, prompt: p.prompt, head_n: p.head_n, lang: p.lang, created_at: p.created_at, business_name: plan?.business_name || p.title },
+    project: { id: p.id, title: p.title, prompt: p.prompt, head_n: p.head_n, lang: p.lang, created_at: p.created_at, business_name: plan?.business_name || p.title, service: plan?.service || 'website' },
     doc: head ? JSON.parse(head.doc) : null,
     versions: versions.results,
     messages: messages.results,

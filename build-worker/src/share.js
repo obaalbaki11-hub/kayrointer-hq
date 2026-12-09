@@ -48,7 +48,7 @@ export function sharePage({ doc, shareId, site }) {
 </style>
 </head>
 <body>
-<iframe id="f" title="${esc(doc.title)}" sandbox="allow-scripts allow-forms"></iframe>
+<iframe id="f" title="${esc(doc.title)}" sandbox="allow-scripts allow-forms" allow="clipboard-write"></iframe>
 <div class="kb-badge" role="complementary" aria-label="Kayro Build">
   <a class="by" href="${site}/build" target="_top"><svg viewBox="0 0 3 3" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="2" height="2" fill="#0E61FF"/><rect x="0" y="1" width="1" height="1" fill="#07D4ED"/><rect x="1" y="2" width="1" height="1" fill="#07D4ED"/><rect x="1" y="1" width="1" height="1" fill="#00173A"/></svg><span>Built with Kayro</span></a>
   <a class="real" href="${esc(makeReal)}" target="_top">Make this real</a>

@@ -8,6 +8,16 @@ or to join the AED 99/month self-serve plan.
 Nothing here is live. The static pages are on the `kayro-build` branch, and the API is a separate Cloudflare
 Worker (`kayro-build`) that is behind the `BUILD_ENABLED` flag and has no production routes.
 
+## What it builds
+
+The planner decides which Kayro service a request is for, and the generator follows that service's playbook
+(`src/prompts.js`): **website** (sites, stores, booking pages), **app** (portals, dashboards), **ai_agent** (an
+agent console with a scripted live chat, workflows, activity and connections), **erp** (modules with working
+tables, forms, VAT invoices and a role switcher), **clipping** (a campaign proposal with clip mockups, hooks,
+posting plan and the 150k-views guarantee), **brand** (an identity board with live name and colour options)
+and **game** (a small original playable canvas game). Apps, agents and ERPs use an app layout: a sidebar
+shell and one module visible at a time. **audit** requests are sent to /audit and build nothing.
+
 ## How it fits together
 
 ```

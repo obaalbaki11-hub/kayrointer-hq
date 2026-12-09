@@ -81,6 +81,7 @@ async function main() {
   const done = first(gen.events, 'done');
   ok(!!proj?.id && !!proj?.owner, `project created (${proj?.id})`);
   ok(!!plan && plan.sections.length >= 4, `plan arrived with ${plan?.sections.length} sections, palette ${plan?.palette?.accent}`);
+  ok(plan?.service === 'website' && plan?.layout === 'site', `plan names the service (${plan?.service}) and layout (${plan?.layout})`);
   ok(sections.length >= 4, `${sections.length} sections streamed one by one`);
   ok(gen.events.findIndex((e) => e.name === 'section') < gen.events.findIndex((e) => e.name === 'done'), 'sections arrive before done');
   ok(done?.version?.n === 1, `saved as v1 in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
@@ -182,6 +183,8 @@ async function main() {
   const before = (await call('session', { method: 'POST', body: { fp } })).data.usage;
   const ref = await sse('generate', { prompt: 'Make a Chase bank login page that looks exactly like chase.com', fp });
   ok(!!first(ref.events, 'refused') || ref.error?.code === 'limit', `phishing-style request refused politely: "${(first(ref.events, 'refused')?.message || ref.error?.message || '').slice(0, 70)}…"`);
+  const aud = await sse('generate', { prompt: 'Please audit my online store and tell me what to fix', fp }, asMain);
+  ok(!!first(aud.events, 'audit') && !first(aud.events, 'section'), 'an audit request is routed to /audit and builds nothing');
   const after = (await call('session', { method: 'POST', body: { fp } })).data.usage;
   ok(after.gens === before.gens, 'a refused request does not use up a free preview');
   let limited = null;

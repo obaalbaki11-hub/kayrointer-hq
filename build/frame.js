@@ -57,6 +57,9 @@ export function frameRuntime(opts) {
         '.kb-bar{border-radius:8px;background:linear-gradient(90deg,var(--s) 0,var(--h) 40%,var(--s) 80%);background-size:1200px 100%;animation:kbShim 1.6s linear infinite}' +
         '.kb-chip{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.02em;padding:6px 10px;border-radius:999px}' +
         '.kb-dot{width:6px;height:6px;border-radius:50%;animation:kbPulse 1s ease-in-out infinite}' +
+        '.kb-side{position:fixed;left:0;top:0;bottom:0;width:256px;padding:22px 18px;display:grid;align-content:start;gap:14px;z-index:1}' +
+        '.kb-main{margin-left:256px}' +
+        '@media (max-width:1023px){.kb-side{position:static;width:auto;height:56px;padding:0 16px;display:flex;align-items:center;gap:16px;overflow:hidden}.kb-side .kb-bar{display:none}.kb-main{margin-left:0}}' +
         '@keyframes kbPulse{50%{opacity:.25}}' +
         '@media (prefers-reduced-motion:reduce){.kb-bar,.kb-dot{animation:none}}';
       document.head.appendChild(st);
@@ -68,7 +71,9 @@ export function frameRuntime(opts) {
       var w = makeWrapper(s.id, s.label);
       w.setAttribute('data-kb-skel', '1');
       w.style.display = 'block';
-      w.innerHTML = skelBlock(s, i, plan, { bg: bg, surf: surf, ink: ink, acc: acc });
+      w.innerHTML = plan && plan.layout === 'app'
+        ? skelApp(s, i, plan, { bg: bg, surf: surf, ink: ink, acc: acc })
+        : skelBlock(s, i, plan, { bg: bg, surf: surf, ink: ink, acc: acc });
       document.body.appendChild(w);
     }
   }
@@ -94,6 +99,26 @@ export function frameRuntime(opts) {
     for (var k = 0; k < 3; k++) cards += '<div style="flex:1 1 220px;display:grid;gap:10px;padding:22px;border-radius:14px;border:1px solid ' + c.surf + '"><div class="kb-bar" style="width:40px;height:40px;border-radius:10px"></div><div class="kb-bar" style="width:70%;height:14px"></div><div class="kb-bar" style="width:92%;height:10px"></div><div class="kb-bar" style="width:80%;height:10px"></div></div>';
     return '<div class="kb-skel" style="--s:' + c.surf + ';--h:' + mix(c.surf) + ';padding:72px 6vw;display:grid;gap:18px">' + chip +
       '<div class="kb-bar" style="width:min(380px,70%);height:28px"></div><div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:10px">' + cards + '</div></div>';
+  }
+
+  // App layouts (agents, ERP, portals): a sidebar and module screens instead of a website.
+  function skelApp(s, i, plan, c) {
+    var v = '--s:' + c.surf + ';--h:' + mix(c.surf);
+    var name = escapeHtml((plan && plan.business_name) || '');
+    if (i === 0) {
+      var items = '';
+      for (var k = 0; k < 6; k++) items += '<div class="kb-bar" style="width:' + (60 + (k * 13) % 30) + '%;height:12px"></div>';
+      return '<div class="kb-skel kb-side" style="' + v + ';background:' + c.surf + ';border-right:1px solid ' + mix(c.surf) + '">' +
+        '<strong style="font:700 16px/1.2 system-ui;color:' + c.ink + ';margin-bottom:10px">' + name + '</strong>' + items + '</div>';
+    }
+    var chip = '<span class="kb-chip" style="background:' + c.surf + ';color:' + c.ink + '"><span class="kb-dot" style="background:' + c.acc + '"></span>' + (i === 1 ? 'Laying out' : 'Waiting') + ': ' + escapeHtml(s.label) + '</span>';
+    var kpis = '';
+    for (var a = 0; a < 4; a++) kpis += '<div style="flex:1 1 160px;padding:16px;border-radius:12px;border:1px solid ' + c.surf + ';display:grid;gap:10px"><div class="kb-bar" style="width:50%;height:10px"></div><div class="kb-bar" style="width:70%;height:22px"></div></div>';
+    var rows = '';
+    for (var r = 0; r < 5; r++) rows += '<div style="display:flex;gap:16px;padding:12px 0;border-top:1px solid ' + c.surf + '"><div class="kb-bar" style="flex:2;height:10px"></div><div class="kb-bar" style="flex:1;height:10px"></div><div class="kb-bar" style="flex:1;height:10px"></div></div>';
+    return '<div class="kb-skel kb-main" style="' + v + ';padding:28px 32px;display:grid;gap:18px">' + chip +
+      '<div class="kb-bar" style="width:min(300px,60%);height:24px"></div><div style="display:flex;flex-wrap:wrap;gap:14px">' + kpis + '</div>' +
+      '<div style="padding:4px 18px;border-radius:12px;border:1px solid ' + c.surf + '">' + rows + '</div></div>';
   }
 
   function mix(hex) {

@@ -1,7 +1,7 @@
 /* Kayro Build: the builder page. Talks to the kayro-build Worker at /api/build/*.
  * Generated pages only ever run inside the sandboxed #frame (allow-scripts allow-forms, no same-origin). */
-import { newDoc, addSection, applyOp, renderPage, page as pageOf, textOf } from './doc.js?v=1';
-import { runtimeSource } from './frame.js?v=1';
+import { newDoc, addSection, applyOp, renderPage, page as pageOf, textOf } from './doc.js?v=2';
+import { runtimeSource } from './frame.js?v=2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -188,11 +188,12 @@ function turnstile(sitekey) {
 
 const PLACEHOLDERS = [
   'A booking site for my Dubai car garage',
+  'An AI agent that answers my WhatsApp leads',
+  'An ERP for my trading company in Sharjah',
+  'A clipping plan for my podcast',
+  'A brand for my new coffee label',
+  'A game for a mall summer campaign',
   'Online store for leather bags',
-  'Client portal for my clinic',
-  'Menu and ordering for my shawarma place in JLT',
-  'A dashboard for my real estate agency',
-  'Landing page for a Pilates studio in Al Barsha',
 ];
 
 function wireHome() {
@@ -251,6 +252,7 @@ function ensureFrame() {
   f.id = 'frame';
   f.title = 'Live preview';
   f.setAttribute('sandbox', 'allow-scripts allow-forms'); // never allow-same-origin
+  f.setAttribute('allow', 'clipboard-write');
   $('#fwrap').appendChild(f);
 }
 
@@ -649,7 +651,7 @@ async function startBuild(prompt, { chip } = {}) {
 
   // fresh studio
   history.pushState(null, '', '/build');
-  S.project = null; S.doc = null; S.plan = null; S.pageSlug = 'home'; S.headN = 0; S.versions = []; S.firstPrompt = prompt;
+  S.project = null; S.doc = null; S.plan = null; S.pageSlug = 'home'; S.headN = 0; S.versions = []; S.firstPrompt = prompt; S.service = 'website';
   $('#log').innerHTML = '';
   $('#hist-label').textContent = 'v0';
   setInspect(false);
@@ -684,6 +686,7 @@ async function startBuild(prompt, { chip } = {}) {
         case 'step': rail(true, d.text); break;
         case 'plan':
           S.plan = d;
+          S.service = d.service || 'website';
           S.bizName = d.business_name;
           planCount = d.sections.length;
           setTitle(d.business_name, d.summary);
@@ -715,6 +718,14 @@ async function startBuild(prompt, { chip } = {}) {
           got++;
           if (!firstSection) firstSection = Math.round(performance.now() - started);
           railProgress(got + 0.5, planCount + 1);
+          break;
+        case 'audit':
+          wait.remove();
+          store.set('kb_projects', myProjects().filter((x) => x.id !== S.project?.id));
+          S.project = null;
+          card({ title: 'That’s a website audit', text: d.message, actions: [{ label: 'Get an audit', primary: true, onClick: () => { location.href = '/audit'; } }, { label: 'Build something new', onClick: () => { showHome(); $('#prompt').focus(); } }] });
+          $('#empty').hidden = false;
+          setTitle('Website audit');
           break;
         case 'refused':
           wait.remove();
@@ -853,6 +864,7 @@ async function openProject(p) {
     S.headN = info.project.head_n;
     S.firstPrompt = info.project.prompt;
     S.bizName = info.project.business_name;
+    S.service = info.project.service || 'website';
     S.pageSlug = 'home';
     $('#hist-label').textContent = `v${S.headN}`;
     for (const m of info.messages) say(m.role === 'user' ? 'user' : 'ai', m.text, { version: m.role === 'user' ? null : m.version_n });
@@ -961,6 +973,12 @@ function openReal(fromShare) {
   const edits = $$('.msg.user', $('#log')).map((m) => m.textContent.trim()).slice(1, 6);
   $('#b-brief').value = [S.firstPrompt, edits.length ? `Changes I asked for: ${edits.join('; ')}` : '', fromShare ? `From shared preview ${location.origin}/p/${fromShare}` : ''].filter(Boolean).join('\n\n');
   $('#self-note').textContent = S.cfg?.selfServe ? '' : '· early access';
+  // Building it yourself fits websites and web apps; agents, ERP, clipping, brands and games are done for you.
+  const svc = S.service || 'website';
+  $('#path-self').hidden = !['website', 'app'].includes(svc);
+  const TYPE = { website: 'Website', app: 'Web app', ai_agent: 'AI agent', erp: 'ERP', clipping: 'Clipping', brand: 'Brand', game: 'Game' };
+  const radio = $(`input[name="b-type"][value="${TYPE[svc] || 'Website'}"]`);
+  if (radio) radio.checked = true;
   $('#self-copy').textContent = S.cfg?.selfServe ? 'Publishing, your own domain and more edits, for AED 99 a month.' : 'The self-serve plan (AED 99 a month) opens soon. Leave your email and you will be first in.';
   $('#self-btn').textContent = S.cfg?.selfServe ? 'Continue to payment' : 'Join early access';
   step('choose');

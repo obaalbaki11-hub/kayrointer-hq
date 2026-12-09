@@ -10,6 +10,7 @@ export function plan(prompt) {
   if (/phish|bank login|paypal login|chase login|steal password/i.test(prompt)) {
     return { ...PLAN, allowed: false, refusal: 'I can’t build a page that imitates another company’s login or payment screens, but I can build a sign-in page for your own brand.' };
   }
+  if (/\baudit\b|review my (site|website|store)/i.test(prompt)) return { ...PLAN, service: 'audit', layout: 'site' };
   return { ...PLAN, language: ar ? 'ar' : 'en', dir: ar ? 'rtl' : 'ltr' };
 }
 
@@ -42,6 +43,8 @@ export async function stream(env, { purpose, user, onText, signal }) {
 const PLAN = {
   allowed: true,
   refusal: '',
+  service: 'website',
+  layout: 'site',
   language: 'en',
   dir: 'ltr',
   business_name: 'Kestrel Auto Care',
