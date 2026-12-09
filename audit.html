@@ -120,6 +120,17 @@ form.scan{display:flex;flex-direction:column;gap:12px;max-width:560px}
 .prog-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}
 .prog-hd h2{font-size:28px;font-weight:700;letter-spacing:-.03em;overflow-wrap:anywhere}
 .prog-hd p{font-size:15px;color:var(--mute);margin-top:6px}
+.game{border-top:1px solid var(--line2);padding-top:22px;display:flex;flex-direction:column;gap:14px}
+.game-hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.game-hd b{display:block;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.game-hd .note{display:block;margin-top:2px}
+.game-score{display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums}
+.game-score span{font-size:22px;font-weight:700}.game-score small{font-size:13px;color:var(--mute);margin-right:10px}
+.game-box{position:relative;height:260px;border-radius:18px;background:var(--soft);border:1px solid var(--line2);overflow:hidden}
+.game-box canvas{display:block;width:100%;height:100%;touch-action:manipulation;cursor:crosshair}
+.game-start{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.game-start:hover{transform:translate(-50%,-50%)}
+@media (max-width:640px){.game-box{height:220px}}
 .pbar{height:6px;border-radius:3px;background:var(--line2);overflow:hidden}.pbar i{display:block;height:100%;width:0;background:var(--acc);border-radius:3px;transition:width .8s ease}
 .stage{display:flex;align-items:center;gap:12px;font-size:16px;font-weight:600}
 .spin{width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--acc);animation:spin .8s linear infinite;flex-shrink:0}
@@ -291,12 +302,22 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
 
     <div class="panel fade" id="scan-panel" hidden>
       <div class="prog-hd">
-        <div><h2 id="p-host">Scanning</h2><p id="p-sub">This usually takes about 3 minutes. Keep this tab open.</p></div>
+        <div><h2 id="p-host">Scanning</h2><p id="p-sub">This usually takes 1 to 3 minutes. Keep this tab open.</p></div>
         <span class="note" id="p-time"></span>
       </div>
       <div class="pbar"><i id="p-bar"></i></div>
       <div class="stage"><span class="spin" aria-hidden="true"></span><span id="p-stage" aria-live="polite">Starting the scan</span></div>
       <div class="log" id="p-log"></div>
+      <div class="game" id="game">
+        <div class="game-hd">
+          <div><b>Squash the bugs while you wait</b><span class="note">Tap the bugs before they reach the bottom of the page.</span></div>
+          <div class="game-score"><span id="g-score">0</span><small>score</small><span id="g-best">0</span><small>best</small></div>
+        </div>
+        <div class="game-box">
+          <canvas id="g-canvas" aria-label="Bug squashing game" role="img"></canvas>
+          <button class="btn pri game-start" id="g-start" type="button">Play</button>
+        </div>
+      </div>
     </div>
 
     <div class="pay fade" id="paywall" hidden>
@@ -437,7 +458,50 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
 
   /* sections */
   var results=$('#results'),panel=$('#scan-panel'),pay=$('#paywall'),rep=$('#report'),fixDone=$('#fix-done');
-  function show(which){results.hidden=false;panel.hidden=which!=='scan';pay.hidden=which!=='pay';rep.hidden=which!=='report';}
+  function show(which){results.hidden=false;panel.hidden=which!=='scan';pay.hidden=which!=='pay';rep.hidden=which!=='report';if(which==='scan'&&window.kayroGame)setTimeout(window.kayroGame.size,0);if(which!=='scan'&&window.kayroGame)window.kayroGame.stop();}
+  // ---------- a small game while the scan runs ----------
+  (function(){
+    var cv=$('#g-canvas'),btn=$('#g-start');if(!cv||!btn)return;
+    var cx=cv.getContext('2d'),W=0,H=0,dpr=1,bugs=[],pops=[],score=0,lives=3,running=false,raf=0,last=0,spawnIn=0,speed=38,best=0;
+    try{best=+localStorage.getItem('kayro_bug_best')||0}catch(e){}
+    $('#g-best').textContent=best;
+    var COLORS=['#1F4FFF','#07D4ED','#00173A'];
+    function size(){var r=cv.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);if(!running)draw()}
+    function spawn(){var s=22+Math.random()*10;bugs.push({x:12+Math.random()*(W-24-s),y:-s,s:s,vy:speed*(0.8+Math.random()*0.5),vx:(Math.random()-.5)*30,c:COLORS[(Math.random()*3)|0],t:Math.random()*6})}
+    function bug(b){ // a little pixel bug in the Kayro colours
+      var u=b.s/6,x=b.x,y=b.y,leg=Math.sin(b.t*10)>0?0:u*.5;cx.fillStyle=b.c;
+      cx.fillRect(x+u,y+u,u*4,u*4);cx.fillRect(x+u*2,y,u*2,u);
+      cx.fillRect(x,y+u*1.5+leg,u,u*.8);cx.fillRect(x+u*5,y+u*1.5+leg,u,u*.8);
+      cx.fillRect(x,y+u*3.5-leg,u,u*.8);cx.fillRect(x+u*5,y+u*3.5-leg,u,u*.8);
+      cx.fillStyle='#fff';cx.fillRect(x+u*1.8,y+u*1.6,u*.8,u*.8);cx.fillRect(x+u*3.4,y+u*1.6,u*.8,u*.8)}
+    function draw(){
+      cx.clearRect(0,0,W,H);
+      cx.fillStyle='rgba(180,35,24,.08)';cx.fillRect(0,H-6,W,6);
+      bugs.forEach(bug);
+      pops.forEach(function(p){cx.globalAlpha=Math.max(0,p.a);cx.fillStyle='#0F7A4A';cx.font='700 15px Manrope,system-ui,sans-serif';cx.fillText('+1',p.x,p.y);cx.globalAlpha=1});
+      for(var i=0;i<3;i++){cx.fillStyle=i<lives?'#1F4FFF':'#DDE0E6';cx.fillRect(W-20-i*16,12,10,10)}
+    }
+    function frame(t){
+      var dt=Math.min(.05,(t-last)/1000||0);last=t;
+      spawnIn-=dt;if(spawnIn<=0){spawn();spawnIn=Math.max(.35,1.1-score*.02)}
+      speed=38+score*1.6;
+      for(var i=bugs.length-1;i>=0;i--){var b=bugs[i];b.t+=dt;b.y+=b.vy*dt;b.x+=b.vx*dt;if(b.x<4||b.x>W-b.s-4)b.vx*=-1;
+        if(b.y>H-b.s*.4){bugs.splice(i,1);lives--;if(lives<=0)return end()}}
+      for(var j=pops.length-1;j>=0;j--){pops[j].y-=30*dt;pops[j].a-=dt*1.6;if(pops[j].a<=0)pops.splice(j,1)}
+      draw();raf=requestAnimationFrame(frame)}
+    function start(){bugs=[];pops=[];score=0;lives=3;spawnIn=0;$('#g-score').textContent=0;btn.hidden=true;running=true;last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}
+    function end(){running=false;cancelAnimationFrame(raf);draw();
+      if(score>best){best=score;$('#g-best').textContent=best;try{localStorage.setItem('kayro_bug_best',best)}catch(e){}}
+      cx.fillStyle='rgba(255,255,255,.75)';cx.fillRect(0,0,W,H);btn.textContent='Play again';btn.hidden=false}
+    function hit(e){if(!running)return;var r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+      for(var i=bugs.length-1;i>=0;i--){var b=bugs[i],pad=10;if(x>b.x-pad&&x<b.x+b.s+pad&&y>b.y-pad&&y<b.y+b.s+pad){bugs.splice(i,1);score++;$('#g-score').textContent=score;pops.push({x:b.x,y:b.y,a:1});return}}}
+    cv.addEventListener('pointerdown',hit);
+    btn.addEventListener('click',start);
+    window.addEventListener('resize',size);
+    window.kayroGame={stop:function(){if(running)end()},size:size};
+    setTimeout(size,0);
+  })();
+
   function goTo(){setTimeout(function(){results.scrollIntoView({behavior:'smooth',block:'start'})},60)}
   function setErr(m){$('#err').textContent=m||''}
   function busy(on){var b=$('#go');b.disabled=on}
