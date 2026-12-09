@@ -8,6 +8,13 @@ name = "kayro-build"
 main = "src/index.js"
 compatibility_date = "2026-10-20"
 compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+# Production routes on kayrointer.com (Omar's go-ahead, 2026-12-09). Pages stay on GitHub Pages.
+routes = [
+  { pattern = "kayrointer.com/api/build/*", zone_name = "kayrointer.com" },
+  { pattern = "kayrointer.com/p/*", zone_name = "kayrointer.com" },
+]
 
 # The site files are copied into ./public by `npm run site` (scripts/copy-site.mjs).
 # The Worker answers /api/* and /p/* first; everything else is a static file.
@@ -23,8 +30,8 @@ database_name = "kayro_build"
 database_id = "ed38c68c-26ad-44e1-b3f6-35bbb0ad9708"
 
 [vars]
-# Feature flag: the builder answers only when this is "1". Keep "0" until Omar says go.
-BUILD_ENABLED = "0"
+# Feature flag: the builder answers only when this is "1". Omar opened it to the public on 2026-12-09.
+BUILD_ENABLED = "1"
 # Self-serve plan (AED 99/month). "0" shows an early-access list instead of a checkout.
 SELF_SERVE_ENABLED = "0"
 # Models: a strong one for whole pages and big edits, a fast one for plans, routing and small edits.
@@ -58,8 +65,3 @@ SITE_URL = "https://kayrointer.com"
 #   ADMIN_TOKEN            lets Omar skip the visitor limits (header X-KB-Admin)
 #   KB_MOCK                "1" streams a built-in sample page instead of calling Claude (tests, demos)
 
-# Production routes, added only on Omar's go-ahead:
-# routes = [
-#   { pattern = "kayrointer.com/api/build/*", zone_name = "kayrointer.com" },
-#   { pattern = "kayrointer.com/p/*", zone_name = "kayrointer.com" },
-# ]

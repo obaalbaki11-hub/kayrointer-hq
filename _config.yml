@@ -1,0 +1,4 @@
+# GitHub Pages (Jekyll) settings for kayrointer.com.
+# The Kayro Build Worker (build-worker/) is deployed to Cloudflare, not served as part of the site.
+exclude:
+  - build-worker

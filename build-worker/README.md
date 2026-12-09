@@ -112,18 +112,11 @@ a signed and a forged Stripe webhook, the safety refusal, the daily limit and an
 restart `npm run dev`, then `WAIT_FOR_PAYMENT=1 STRIPE_WEBHOOK_SECRET=whsec_… npm run test:flow` and pay
 the printed Checkout link with card `4242 4242 4242 4242`.
 
-## Staging (live since 8 Dec 2026)
+## Staging
 
-https://kayro-build.synuthane-store.workers.dev serves the whole site plus the builder, `noindex`, with
-`BUILD_ENABLED=0`: the public sees "opens soon" and every API call answers 404. Open the admin link in the
-gitignored `build-worker/.staging.env` once per browser to use the builder there. D1 database `kayro_build`
-(`ed38c68c-…`) holds staging's projects and leads. Secrets set: `ANTHROPIC_API_KEY`, `PASS_SECRET`,
-`IP_SALT`, `ADMIN_TOKEN`, and since 8 Dec **live** Stripe: `STRIPE_SECRET_KEY` (a restricted `rk_live_` key on
-the Kayro Interactive account, AE, AED) and `STRIPE_WEBHOOK_SECRET` for webhook endpoint
-`we_1UkFvsRuI3w4syRfXFTdebDL` (checkout.session completed / async succeeded / async failed). Deposits paid
-on staging are real AED 500 charges. ROTH's payments use the same Stripe account, so its checkout events
-also reach this webhook; the handler ignores any event without a Kayro Build lead and stores nothing from
-it. Not set yet: Turnstile, Resend (lead emails are only logged). Redeploy with `npm run site && CLOUDFLARE_ACCOUNT_ID=2d666e80f3c9afb1edbe007e954e69b6 wrangler deploy`.
+The same Worker also answers on its workers.dev address (the whole site plus the builder, `noindex`).
+The admin link for it and other local-only values live in the gitignored `build-worker/.staging.env`.
+Redeploy with `npm run site && CLOUDFLARE_ACCOUNT_ID=<account id> wrangler deploy`.
 
 ## Deploying (only on Omar's go-ahead)
 
