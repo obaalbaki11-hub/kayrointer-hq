@@ -12,13 +12,13 @@
 <meta property="og:site_name" content="Kayro Interactive">
 <meta property="og:url" content="https://kayrointer.com/audit">
 <meta property="og:title" content="Free website scan in 3 minutes | Kayro Interactive">
-<meta property="og:description" content="Every broken link, error, security gap, slow page and mobile problem on your site, with the fix for each. Your first 3 scans are free.">
+<meta property="og:description" content="Every broken link, error, security gap, slow page and mobile problem on your site, with the fix for each. Scanning is free.">
 <meta property="og:image" content="https://kayrointer.com/assets/brand/og-kayro.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Free website scan in 3 minutes | Kayro Interactive">
-<meta name="twitter:description" content="Every broken link, error, security gap, slow page and mobile problem on your site, with the fix for each. Your first 3 scans are free.">
+<meta name="twitter:description" content="Every broken link, error, security gap, slow page and mobile problem on your site, with the fix for each. Scanning is free.">
 <meta name="twitter:image" content="https://kayrointer.com/assets/brand/og-kayro.png">
 
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://sitesweep.kayrointer.com">
 
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebApplication","name":"Kayro site scan","url":"https://kayrointer.com/audit","applicationCategory":"DeveloperApplication","operatingSystem":"Web","description":"Scans a website for broken links, errors, security gaps, slow pages, mobile problems and SEO issues in about three minutes.","offers":[{"@type":"Offer","price":"0","priceCurrency":"AED","description":"First 3 scans free"},{"@type":"Offer","price":"10","priceCurrency":"AED","description":"Each further scan"},{"@type":"Offer","price":"200","priceCurrency":"AED","description":"Kayro fixes the issues found"}],"provider":{"@type":"Organization","name":"Kayro Interactive","url":"https://kayrointer.com","address":{"@type":"PostalAddress","addressLocality":"Dubai","addressCountry":"AE"}}}
+{"@context":"https://schema.org","@type":"WebApplication","name":"Kayro site scan","url":"https://kayrointer.com/audit","applicationCategory":"DeveloperApplication","operatingSystem":"Web","description":"Scans a website for broken links, errors, security gaps, slow pages, mobile problems and SEO issues in about three minutes.","offers":[{"@type":"Offer","price":"0","priceCurrency":"AED","description":"Free website scans"},{"@type":"Offer","price":"499","priceCurrency":"AED","description":"Kayro fixes the issues found"}],"provider":{"@type":"Organization","name":"Kayro Interactive","url":"https://kayrointer.com","address":{"@type":"PostalAddress","addressLocality":"Dubai","addressCountry":"AE"}}}
 </script>
 
 <style>
@@ -275,7 +275,7 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
           <input id="url" name="url" type="text" inputmode="url" autocomplete="url" spellcheck="false" placeholder="yourstore.ae" maxlength="300" required>
           <button class="btn pri" id="go" type="submit">Scan my site</button>
         </div>
-        <p class="note" id="quota-note"><b>Your first 3 scans are free.</b> After that, AED 10 a scan.</p>
+        <p class="note" id="quota-note"><b>Scanning is free.</b> Scan as many sites as you like.</p>
         <p class="err" id="err" role="alert"></p>
       </form>
       <div class="checks" aria-label="What the scan checks">
@@ -350,7 +350,7 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
     <div class="how">
       <div><span class="num">1</span><h3>Scan</h3><p>Type your website. A real browser opens your pages on desktop and phone and checks them one by one.</p></div>
       <div><span class="num">2</span><h3>Read your report</h3><p>A grade for your site, a score for each area, and every issue with the page it's on and how to fix it.</p></div>
-      <div><span class="num">3</span><h3>Fix it, or let us</h3><p>Hand the list to your developer, or pay AED 200 and Kayro fixes it for you.</p></div>
+      <div><span class="num">3</span><h3>Fix it, or let us</h3><p>Hand the list to your developer, or pay <span class="price-fix">AED 499</span> and Kayro fixes it for you.</p></div>
     </div>
   </div>
 </section>
@@ -380,12 +380,11 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
   <div class="wrap">
     <div style="display:flex;flex-direction:column;gap:16px;max-width:640px;margin-bottom:56px">
       <span class="eyebrow">Pricing</span>
-      <h2 class="h2">Your first 3 scans are on us.</h2>
+      <h2 class="h2">Scanning is free. Fixing is what we do.</h2>
     </div>
     <div class="prices">
-      <div class="price"><strong>First 3 scans</strong><span class="amt">Free</span><p>Up to 40 pages each, the full report and the fix for every issue.</p></div>
-      <div class="price"><strong>Each scan after</strong><span class="amt"><span class="price-scan">AED 10</span></span><p>A deep scan of up to 300 pages. Rescan after fixes, or check another site.</p></div>
-      <div class="price hl"><strong>We fix it for you</strong><span class="amt"><span class="price-fix">AED 200</span></span><p>Kayro fixes the issues your scan found. We reply within a working day to agree the details.</p></div>
+      <div class="price"><strong>Every scan</strong><span class="amt">Free</span><p>The full report and the fix for every issue. Rescan after fixes, or check another site.</p></div>
+      <div class="price hl"><strong>We fix it for you</strong><span class="amt"><span class="price-fix">AED 499</span></span><p>Kayro fixes the issues your scan found. We reply within a working day to agree the details.</p></div>
     </div>
   </div>
 </section>
@@ -445,16 +444,17 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
   });
 
   /* prices and quota */
-  var price={currency:'aed',scan:1000,fix:20000},freeLeft=3;
+  var price={currency:'aed',scan:1000,fix:49900},freeLeft=Infinity;
   function paintPrices(){$$('.price-scan').forEach(function(x){x.textContent=money(price.scan,price.currency)});$$('.price-fix').forEach(function(x){x.textContent=money(price.fix,price.currency)})}
   function paintQuota(){
     var n=$('#quota-note');n.textContent='';
-    if(freeLeft>0){n.appendChild(el('b',null,freeLeft===1?'You have 1 free scan left.':freeLeft===3?'Your first 3 scans are free.':'You have '+freeLeft+' free scans left.'));n.appendChild(document.createTextNode(' After that, '+money(price.scan,price.currency)+' a scan.'))}
+    if(freeLeft===Infinity){n.appendChild(el('b',null,'Scanning is free.'));n.appendChild(document.createTextNode(' Scan as many sites as you like.'))}
+    else if(freeLeft>0){n.appendChild(el('b',null,freeLeft===1?'You have 1 free scan left.':freeLeft===3?'Your first 3 scans are free.':'You have '+freeLeft+' free scans left.'));n.appendChild(document.createTextNode(' After that, '+money(price.scan,price.currency)+' a scan.'))}
     else{n.appendChild(el('b',null,'You have used your free scans.'));n.appendChild(document.createTextNode(' Each scan is '+money(price.scan,price.currency)+', paid through Stripe.'))}
     $('#go').textContent=freeLeft>0?'Scan my site':'Scan for '+money(price.scan,price.currency);
   }
   paintPrices();
-  api('/api/quota',{device:device}).then(function(d){if(d._status===200){price={currency:d.currency||'aed',scan:d.scanPrice||1000,fix:d.fixPrice||20000};freeLeft=d.freeLeft;paintPrices();paintQuota()}}).catch(function(){});
+  api('/api/quota',{device:device}).then(function(d){if(d._status===200){price={currency:d.currency||'aed',scan:d.scanPrice||1000,fix:d.fixPrice||49900};freeLeft=d.unlimited?Infinity:d.freeLeft;paintPrices();paintQuota()}}).catch(function(){});
 
   /* sections */
   var results=$('#results'),panel=$('#scan-panel'),pay=$('#paywall'),rep=$('#report'),fixDone=$('#fix-done');
