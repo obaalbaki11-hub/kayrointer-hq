@@ -71,6 +71,11 @@ async function structured(env, { purpose, system, schema, user, maxTokens = 2000
   return { data, call };
 }
 
+/** Kayro ERP's palette (the live ERP at sariandomarroth.win), used for every ERP preview. */
+export const KAYRO_ERP = {
+  palette: { background: '#f3f4f6', surface: '#ffffff', ink: '#1b1f24', muted: '#57606a', accent: '#1f5fd1', accent_ink: '#ffffff' },
+};
+
 /** The plan for a new page: safety gate, language, palette, fonts, sections. */
 export async function makePlan(env, prompt) {
   if (isMock(env)) return { data: mock.plan(prompt), call: mock.call('plan') };
@@ -94,6 +99,16 @@ function tidyPlan(p) {
   if (layout === 'site' && !sections.find((s) => s.id === 'footer')) sections.push({ id: 'footer', label: 'Footer' });
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
   const pal = p.palette || {};
+  // An ERP preview always wears Kayro ERP's own look: light grey, white panels, navy sidebar, IBM Plex.
+  if (service === 'erp') {
+    const arabic = /arabic|kufi|tajawal|almarai|readex/i.test(`${(p.fonts || {}).heading} ${(p.fonts || {}).body}`) || p.dir === 'rtl';
+    const plex = arabic ? 'IBM Plex Sans Arabic' : 'IBM Plex Sans';
+    return {
+      ...p, service, layout, dir: p.dir === 'rtl' ? 'rtl' : 'ltr', sections: sections.slice(0, 10),
+      palette: { ...KAYRO_ERP.palette },
+      fonts: { heading: plex, body: plex },
+    };
+  }
   return {
     ...p,
     service,

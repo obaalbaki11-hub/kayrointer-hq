@@ -148,6 +148,29 @@ row; status changes (draft, approved, paid, delivered) that update badges and to
 belong (AED, 5% VAT on invoices, TRN numbers, emirates); simple charts drawn with CSS or inline SVG bars; a
 role switcher (Owner, Accountant, Warehouse) that hides what that role cannot see. The data is fictional and
 consistent across modules.
+An ERP always looks like Kayro ERP, Kayro's own system, whatever the business (light theme only):
+- Colours: page #f3f4f6; panels #ffffff; second surface (table heads, filters) #f7f8fa; text #1b1f24; secondary
+  text #57606a; hairlines #e1e4e8 (stronger #c9ced6); chart grid #eef0f3; accent #1f5fd1 (hover #2b6ce0,
+  pressed #174aa8, soft #e8effc). Good #127a3e on #e7f5ec; warning #8a5300 on #fff4e0; danger #b42318 on
+  #fdecec. Category colours, always in this order: #1f5fd1, #d4622a, #1b9a6c, #b7831a.
+- Type: IBM Plex Sans (IBM Plex Sans Arabic for Arabic) at weights 400, 500, 600; 14 px body; numbers use
+  tabular figures (font-variant-numeric: tabular-nums) and sit right-aligned in tables.
+- Sidebar: dark navy #0f1b33 with #d7deea text; a white product name with a small accent square beside it;
+  small #8b97ad group labels; the hover and active item on #1d2a46 with a 3 px #1f5fd1 bar on its leading
+  edge and white text. The user chip sits at the bottom of the sidebar.
+- Each module opens with a white top bar (1 px #e1e4e8 bottom border): the module title at 20 px weight 600,
+  a search field, a date range and the accent "New" button.
+- Panels: white, 1 px #e1e4e8 border, 8 px corners, shadow 0 1px 2px rgba(16,24,40,.05). The KPI that leads
+  the dashboard gets a 3 px accent stripe on its leading edge (inset box-shadow). KPI cards: a 13 px
+  secondary label, a 24 px weight-600 value, and a small soft-coloured change chip.
+- Tables: #f7f8fa head row with 12 px weight-600 secondary labels, 1 px #eef0f3 row lines, 40 to 44 px rows,
+  a light #f7f8fa row hover.
+- Status badges: small rounded pills in the soft colours above (paid and delivered green, pending amber,
+  overdue red, approved accent, draft grey on #f3f4f6).
+- Buttons and fields: 6 px corners; primary is the accent with white text; secondary is white with a
+  #c9ced6 border.
+- Charts: accent bars, a green line for profit, #eef0f3 grid lines, small secondary axis labels.
+- No gradients, glass, photos or decoration: a calm, dense, professional back-office tool.
 
 clipping: a clipping campaign for this creator, brand or business, as a proposal and dashboard in one page.
 Kayro's clipping service cuts the client's long videos (podcasts, streams, talks, product and property videos)
@@ -340,7 +363,10 @@ Decide:
   (cards and panels), ink (text), muted (secondary text, AA on background), accent (buttons and
   highlights, AA with accent_ink), accent_ink (text on accent). Avoid purple unless the brand calls for it.
   Prefer a light page unless the business is clearly dark-themed (nightlife, luxury cars, gaming).
-- fonts: heading and body, both from Google Fonts. For Arabic use Arabic fonts (for example "IBM Plex
+  For service "erp" the palette is fixed to Kayro ERP's: background #f3f4f6, surface #ffffff, ink #1b1f24,
+  muted #57606a, accent #1f5fd1, accent_ink #ffffff.
+- fonts: heading and body, both from Google Fonts. For service "erp" both are "IBM Plex Sans" (or "IBM Plex
+  Sans Arabic" for Arabic). For Arabic use Arabic fonts (for example "IBM Plex
   Sans Arabic", "Noto Kufi Arabic", "Tajawal", "Readex Pro", "Almarai").
 - sections: 6 to 9, in order. Ids are lowercase with dashes. Labels are 1-3 plain words.
   For layout "site": the first is the navigation (id "nav"), the second the hero (id "hero"), the last the
