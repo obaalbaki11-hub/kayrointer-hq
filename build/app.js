@@ -1,7 +1,7 @@
 /* Kayro Build: the builder page. Talks to the kayro-build Worker at /api/build/*.
  * Generated pages only ever run inside the sandboxed #frame (allow-scripts allow-forms, no same-origin). */
-import { newDoc, addSection, applyOp, renderPage, page as pageOf, textOf } from './doc.js?v=2';
-import { runtimeSource } from './frame.js?v=2';
+import { newDoc, addSection, applyOp, renderPage, page as pageOf, textOf } from './doc.js?v=3';
+import { runtimeSource } from './frame.js?v=3';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -35,6 +35,8 @@ const S = {
   scrollY: 0,
   restoreY: 0,
   usage: null,
+  wallet: null,        // token for paid credits in this browser
+  walletView: null,    // { plan: { changesLeft, previewsLeft, renews, status } | null, pack: { changes, previews } }
   firstPrompt: '',
 };
 
@@ -46,6 +48,7 @@ async function init() {
   S.fp = store.get('kb_fp', null);
   if (!S.fp) { S.fp = crypto.getRandomValues(new Uint32Array(4)).join('').slice(0, 32); store.set('kb_fp', S.fp); }
   S.pass = store.sget('kb_pass');
+  S.wallet = store.get('kb_wallet', null);
   const params = new URLSearchParams(location.search);
   if (params.get('admin')) { store.set('kb_admin', params.get('admin')); params.delete('admin'); history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`); }
   S.admin = store.get('kb_admin', null);
@@ -80,7 +83,25 @@ async function init() {
   if (dep === 'paid') { toast('Deposit received. Thank you. We will be in touch within a working day.', 8000); track('deposit_return', {}); }
   else if (dep === 'cancelled') toast('Payment cancelled. Your brief is saved; you can pay the deposit any time.', 6000);
   else if (dep === 'stub') toast('Payments are not connected yet: this was a test of the flow. Your brief is saved.', 7000);
-  if (params.get('plan') === 'active') toast('Your plan is active. Welcome aboard.', 6000);
+  const paid = params.get('paid');
+  if (paid) {
+    const sid = params.get('session_id');
+    params.delete('paid'); params.delete('session_id');
+    history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
+    if (paid === 'cancelled') toast('Payment cancelled. Nothing was charged.', 5000);
+    else if (paid === 'stub') toast('Payments are not connected here: that was a test of the flow.', 6000);
+    else if (sid && S.wallet) {
+      try {
+        const r = await api('claim', { method: 'POST', body: { session_id: sid } });
+        S.walletView = r.wallet;
+        sizeLeft();
+        track('purchase_done', { kind: paid });
+        toast(paid === 'plan' ? 'You’re on the plan. Keep building.' : 'Your extra changes are ready. Keep building.', 6000);
+      } catch (err) {
+        toast(err.code === 'forbidden' ? err.message : 'Payment received. Your credit will appear in a moment.', 6000);
+      }
+    }
+  }
 
   const q = params.get('q');
   if (q && !pid) { $('#prompt').value = q.slice(0, 2000); startBuild(q); }
@@ -93,11 +114,12 @@ function headers(extra = {}) {
   if (S.pass) h['x-kb-pass'] = S.pass;
   if (S.project?.owner) h['x-kb-owner'] = S.project.owner;
   if (S.admin) h['x-kb-admin'] = S.admin;
+  if (S.wallet) h['x-kb-wallet'] = S.wallet;
   return h;
 }
 
 class ApiError extends Error {
-  constructor(status, e) { super(e?.message || `HTTP ${status}`); this.status = status; this.code = e?.code || 'http'; this.usage = e?.usage; }
+  constructor(status, e) { super(e?.message || `HTTP ${status}`); this.status = status; this.code = e?.code || 'http'; this.usage = e?.usage; this.kind = e?.kind; this.wallet = e?.wallet; }
 }
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -158,6 +180,7 @@ function ensurePass() {
     const r = await api('session', { method: 'POST', body: { fp: S.fp, turnstile: tok } });
     S.pass = r.pass;
     S.usage = r.usage;
+    if (r.wallet !== undefined) S.walletView = r.wallet;
     store.sset('kb_pass', r.pass);
   })().finally(() => { passing = null; });
   return passing;
@@ -624,16 +647,85 @@ async function reloadHead() {
 
 async function refreshUsage() {
   if (!S.usage && S.pass) {
-    try { const r = await api('session', { method: 'POST', body: { fp: S.fp } }); S.usage = r.usage; } catch { /* shown later */ }
+    try { const r = await api('session', { method: 'POST', body: { fp: S.fp } }); S.usage = r.usage; S.walletView = r.wallet ?? S.walletView; } catch { /* shown later */ }
   }
   sizeLeft();
 }
 
 function sizeLeft() {
-  if (!S.usage || !S.cfg) return;
+  const q = $('#quota');
+  if (!S.usage || !S.cfg) { q.textContent = ''; return; }
   const parts = [];
-  parts.push(`${S.usage.editsLeft} edit${S.usage.editsLeft === 1 ? '' : 's'} left today`);
-  $('#quota').textContent = parts.join(' · ');
+  const free = S.usage.editsLeft;
+  const w = S.walletView;
+  if (free > 0) parts.push(`${free} free change${free === 1 ? '' : 's'} left today`);
+  if (w?.plan) parts.push(`plan: ${w.plan.changesLeft} this month`);
+  if (w?.pack?.changes) parts.push(`${w.pack.changes} paid change${w.pack.changes === 1 ? '' : 's'}`);
+  if (!parts.length) parts.push('No changes left today');
+  q.textContent = parts.join(' · ');
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'quota-link';
+  more.textContent = w?.plan ? 'Your plan' : 'Get more';
+  more.addEventListener('click', () => (w?.plan ? planCard() : paywall('edit', true)));
+  q.append(' · ', more);
+}
+
+/* ---------- paid usage: packs and the monthly plan ---------- */
+
+function paywall(kind, asked = false) {
+  const o = S.cfg?.offers;
+  if (!o) return;
+  if (!asked) track('paywall_shown', { kind });
+  const onPlan = !!S.walletView?.plan;
+  const actions = [{ label: `${o.pack.changes} changes · AED ${o.pack.price}`, primary: true, onClick: () => buy('pack') }];
+  if (!onPlan && S.cfg.selfServe) actions.push({ label: `Monthly plan · AED ${o.plan.price}`, onClick: () => buy('plan') });
+  actions.push({ label: 'Let Kayro build it', onClick: () => openReal() });
+  card({
+    tone: asked ? '' : 'warn',
+    title: asked ? 'Keep building' : kind === 'gen' ? 'That’s today’s free previews' : 'That’s today’s free changes',
+    text: `Every day you get ${S.cfg.limits.gens} new previews and ${S.cfg.limits.edits} changes free. To keep going now: `
+      + `${o.pack.changes} changes and ${o.pack.previews} new previews for AED ${o.pack.price}, once, never expiring`
+      + (!onPlan && S.cfg.selfServe ? `; or the monthly plan, AED ${o.plan.price} for ${o.plan.changes} changes and ${o.plan.previews} new previews a month, cancel any time.` : '.'),
+    actions,
+  });
+}
+
+async function buy(kind) {
+  track('purchase_started', { kind });
+  try {
+    await ensurePass();
+    const r = await api('buy', { method: 'POST', body: { kind, project: S.project?.id, fp: S.fp } });
+    if (r.token) { S.wallet = r.token; store.set('kb_wallet', r.token); }
+    location.href = r.url;
+  } catch (err) {
+    toast(err.code === 'has_plan' ? 'This browser is already on the plan.' : err.message || 'Could not start the payment.', 5000);
+  }
+}
+
+function planCard() {
+  const p = S.walletView?.plan;
+  if (!p) return;
+  const date = new Date(p.renews).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+  const canceling = p.status === 'canceling';
+  card({
+    title: 'Your plan',
+    text: `${p.changesLeft} changes and ${p.previewsLeft} new previews left this month. `
+      + (canceling ? `The plan ends on ${date}.` : `It renews on ${date}.`)
+      + ' The plan lives in this browser; using another device? Message us and we will move it.',
+    actions: canceling ? [] : [{ label: 'Cancel plan', onClick: () => card({
+      tone: 'warn', title: 'Cancel your plan?', text: `You keep it until ${date}, then it stops and nothing more is charged.`,
+      actions: [{ label: 'Yes, cancel', primary: true, onClick: async () => {
+        try {
+          const r = await api('plan/cancel', { method: 'POST', body: {} });
+          S.walletView = r.wallet;
+          sizeLeft();
+          track('plan_canceled', {});
+          toast(`Cancelled. Your plan runs until ${date}.`, 6000);
+        } catch (err) { toast(err.message); }
+      } }],
+    }) }],
+  });
 }
 
 async function startBuild(prompt, { chip } = {}) {
@@ -641,11 +733,6 @@ async function startBuild(prompt, { chip } = {}) {
   $('#home-err').textContent = '';
   if (!navigator.onLine) { $('#home-err').textContent = 'You are offline. Connect and try again.'; return; }
   track('prompt_submitted', { length: prompt.length, chip: chip || null });
-  if (S.usage && S.usage.gensLeft <= 0 && !S.admin) {
-    $('#home-err').textContent = `You have used today’s ${S.cfg.limits.gens} free previews. Come back tomorrow, or open one you made earlier.`;
-    track('limit_reached', { kind: 'gen' });
-    return;
-  }
   setBusy(true);
   const passReady = ensurePass();
 
@@ -734,6 +821,7 @@ async function startBuild(prompt, { chip } = {}) {
           break;
         case 'error':
           wait.remove();
+          if (d.code === 'payment') { paywall('gen'); if (!S.headN) $('#empty').hidden = false; break; }
           card({ tone: 'bad', title: 'That did not work', text: d.message, actions: [{ label: 'Try again', primary: true, onClick: () => startBuild(prompt) }] });
           if (!S.headN) $('#empty').hidden = false;
           break;
@@ -745,7 +833,7 @@ async function startBuild(prompt, { chip } = {}) {
           setTitle(d.doc.title, S.plan?.summary || '');
           say('ai', d.say, { version: d.version.n });
           if (d.truncated) card({ tone: 'warn', text: 'The page was cut a little short. Ask for anything that is missing.' });
-          if (d.usage) { S.usage = d.usage; sizeLeft(); }
+          if (d.usage) { S.usage = d.usage; S.walletView = d.wallet ?? S.walletView; sizeLeft(); }
           track('preview_completed', { ms: Math.round(performance.now() - started), first_section_ms: firstSection, sections: got });
           break;
       }
@@ -763,14 +851,11 @@ async function startBuild(prompt, { chip } = {}) {
 
 function handleCallError(err, retry) {
   if (err.name === 'AbortError') return;
-  if (err.code === 'limit') {
+  if (err.code === 'payment' || err.code === 'limit') {
     S.usage = err.usage || S.usage;
-    track('limit_reached', {});
-    card({
-      tone: 'warn', title: 'That’s today’s free limit',
-      text: `Free previews include ${S.cfg.limits.gens} new pages and ${S.cfg.limits.edits} edits a day. Come back tomorrow, or let Kayro build the real thing.`,
-      actions: [{ label: 'Make this real', primary: true, onClick: () => openReal() }],
-    });
+    if (err.wallet !== undefined) S.walletView = err.wallet;
+    sizeLeft();
+    paywall(err.kind || 'edit');
   } else if (err.code === 'capacity') {
     card({ tone: 'warn', title: 'We’re at capacity for today', text: 'So many people are building that we have paused new previews until tomorrow. Leave your email and we will send you a link as soon as it reopens.', email: { kind: 'waitlist' } });
   } else if (err.code === 'pass' || err.code === 'turnstile') {
@@ -821,7 +906,11 @@ async function sendEdit(text) {
         }
         case 'say': wait.remove(); say('ai', d.text); break;
         case 'refused': wait.remove(); card({ tone: 'warn', text: d.message }); break;
-        case 'error': wait.remove(); card({ tone: 'bad', title: 'That did not work', text: d.message, actions: [{ label: 'Try again', primary: true, onClick: () => sendEdit(text) }] }); break;
+        case 'error':
+          wait.remove();
+          if (d.code === 'payment') { paywall('edit'); break; }
+          card({ tone: 'bad', title: 'That did not work', text: d.message, actions: [{ label: 'Try again', primary: true, onClick: () => sendEdit(text) }] });
+          break;
         case 'done':
           wait.remove();
           if (d.version) {
@@ -834,7 +923,7 @@ async function sendEdit(text) {
             say('ai', d.say, { version: d.version.n });
             track('edit_made', { ms: Math.round(performance.now() - started), selection: !!sel });
           }
-          if (d.usage) { S.usage = d.usage; sizeLeft(); }
+          if (d.usage) { S.usage = d.usage; S.walletView = d.wallet ?? S.walletView; sizeLeft(); }
           break;
       }
     });
@@ -979,8 +1068,10 @@ function openReal(fromShare) {
   const TYPE = { website: 'Website', app: 'Web app', ai_agent: 'AI agent', erp: 'ERP', clipping: 'Clipping', brand: 'Brand', game: 'Game' };
   const radio = $(`input[name="b-type"][value="${TYPE[svc] || 'Website'}"]`);
   if (radio) radio.checked = true;
-  $('#self-copy').textContent = S.cfg?.selfServe ? 'Publishing, your own domain and more edits, for AED 99 a month.' : 'The self-serve plan (AED 99 a month) opens soon. Leave your email and you will be first in.';
-  $('#self-btn').textContent = S.cfg?.selfServe ? 'Continue to payment' : 'Join early access';
+  const po = S.cfg?.offers?.plan;
+  $('#self-copy').textContent = po ? `${po.changes} changes and ${po.previews} new previews a month, for AED ${po.price}. Cancel any time; it keeps working until the end of the month you paid for.` : '';
+  $('#self-btn').textContent = S.walletView?.plan ? 'You’re already on the plan' : 'Continue to payment';
+  $('#self-btn').disabled = !!S.walletView?.plan;
   step('choose');
   if (!d.open) d.showModal();
 }
@@ -1037,21 +1128,10 @@ function wireDialogs() {
     finally { btns.forEach((b) => { b.disabled = false; }); }
   });
 
-  $('#self-form').addEventListener('submit', async (e) => {
+  $('#self-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const em = $('#s-email');
-    if (invalid(em, !EMAIL.test(em.value.trim()))) { $('#self-err').textContent = 'Please enter a valid email.'; em.focus(); return; }
-    $('#self-err').textContent = '';
-    try {
-      await ensurePass();
-      const r = await api('lead', { method: 'POST', body: { kind: 'self_serve', name: $('#s-name').value.trim(), email: em.value.trim(), project: S.project?.id, brief: S.firstPrompt, fp: S.fp } });
-      track('lead_submitted', { kind: 'self_serve' });
-      const c = await api('checkout', { method: 'POST', body: { lead: r.lead.id } });
-      if (c.url) { location.href = c.url; return; }
-      $('#done-h').textContent = 'You’re on the list';
-      $('#done-p').textContent = 'We will email you as soon as the self-serve plan opens. Your preview stays here in this browser.';
-      step('done');
-    } catch (err) { $('#self-err').textContent = err.message; }
+    track('lead_submitted', { kind: 'self_serve' });
+    buy('plan');
   });
 }
 

@@ -19,6 +19,10 @@ const WHSEC = process.env.STRIPE_WEBHOOK_SECRET || 'whsec_local_test_only';
 const fp = `test${randomBytes(8).toString('hex')}`;
 let pass = '';
 let owner = '';
+let wallet = '';
+// each run is a fresh visitor IP locally (Cloudflare sets this header itself in production)
+const randIp = () => `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+let TEST_IP = randIp();
 let failures = 0;
 let step = 0;
 
@@ -29,7 +33,7 @@ const ok = (cond, msg) => {
 };
 
 function headers(extra = {}) {
-  return { 'content-type': 'application/json', ...(pass ? { 'x-kb-pass': pass } : {}), ...(owner ? { 'x-kb-owner': owner } : {}), ...extra };
+  return { 'content-type': 'application/json', 'cf-connecting-ip': TEST_IP, ...(pass ? { 'x-kb-pass': pass } : {}), ...(owner ? { 'x-kb-owner': owner } : {}), ...(wallet ? { 'x-kb-wallet': wallet } : {}), ...extra };
 }
 
 async function call(path, { method = 'GET', body, h = {} } = {}) {
@@ -190,12 +194,63 @@ async function main() {
   let limited = null;
   for (let i = 0; i < 6 && !limited; i++) {
     const g = await sse('generate', { prompt: 'A landing page for a Pilates studio in Al Barsha', fp });
-    if (g.status === 429 || g.error?.code === 'limit') limited = g;
+    if (g.status === 402 || g.error?.code === 'payment') limited = g;
   }
-  ok(limited && limited.error?.code === 'limit', `after ${cfg.data.limits.gens} previews the next is refused with a friendly limit (429)`);
+  ok(limited && limited.error?.code === 'payment' && limited.status === 402 && limited.error.offers?.pack?.price === 19, `after ${cfg.data.limits.gens} free previews the next one asks for payment (402, pack AED ${limited?.error?.offers?.pack?.price})`);
   const ev = await call('event', { method: 'POST', body: { name: 'prompt_submitted', project: id, fp, props: { length: 40 } } });
   const evBad = await call('event', { method: 'POST', body: { name: 'drop_tables', fp } });
   ok(ev.status === 200 && evBad.status === 400, 'analytics events: known names stored, unknown refused');
+
+  console.log('\n10. paid usage after the free allowance');
+  ok(cfg.data.limits.edits === 3 && cfg.data.offers?.plan?.price === 99 && cfg.data.offers?.pack?.price === 19, `free: ${cfg.data.limits.gens} previews and ${cfg.data.limits.edits} changes a day; pack AED 19, plan AED 99`);
+  // a second, fresh visitor
+  TEST_IP = randIp(); owner = ''; wallet = '';
+  const fp2 = `pay${randomBytes(8).toString('hex')}`;
+  pass = (await call('session', { method: 'POST', body: { fp: fp2, turnstile: 'XXXX.DUMMY.TOKEN.XXXX' } })).data.pass;
+  const g2 = await sse('generate', { prompt: 'A booking site for a car garage in Al Quoz', fp: fp2 });
+  const p2 = first(g2.events, 'project');
+  owner = p2?.owner || '';
+  ok(first(g2.events, 'done')?.usage?.gensLeft === 2, 'a free preview is taken from the daily allowance');
+  let lastEdit = null;
+  for (let k = 0; k < 3; k++) lastEdit = await sse('edit', { project: p2.id, prompt: 'Make the hero headline shorter', page: 'home', fp: fp2 });
+  ok(first(lastEdit.events, 'done')?.usage?.editsLeft === 0, '3 free changes used');
+  const blocked = await sse('edit', { project: p2.id, prompt: 'Make the hero headline shorter', page: 'home', fp: fp2 });
+  ok(blocked.status === 402 && blocked.error?.code === 'payment' && blocked.error?.kind === 'edit', 'the 4th change of the day asks for payment (402)');
+
+  const bp = await call('buy', { method: 'POST', body: { kind: 'pack', project: p2.id, fp: fp2 } });
+  ok(bp.status === 200 && bp.data.token && (bp.data.stub ? /paid=stub/.test(bp.data.url) : /^https:\/\/checkout\.stripe\.com\//.test(bp.data.url)), `buying a pack creates a wallet and a checkout (${bp.data.stub ? 'stub' : 'Stripe'})`);
+  wallet = bp.data.token;
+  const w0 = (await call('wallet')).data.wallet;
+  const empty = await sse('edit', { project: p2.id, prompt: 'Make the hero headline shorter', page: 'home', fp: fp2 });
+  ok(empty.status === 402, 'an unpaid wallet still gets the paywall');
+
+  const signed = async (obj) => {
+    const raw = JSON.stringify({ id: `evt_${randomBytes(6).toString('hex')}`, type: 'checkout.session.completed', livemode: false, data: { object: obj } });
+    const ts = Math.floor(Date.now() / 1000);
+    const sg = createHmac('sha256', WHSEC).update(`${ts}.${raw}`).digest('hex');
+    return fetch(`${BASE}/api/build/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': `t=${ts},v1=${sg}` }, body: raw }).then((r) => r.json());
+  };
+  const packSession = { id: `cs_test_pack${randomBytes(8).toString('hex')}`, status: 'complete', payment_status: 'paid', mode: 'payment', amount_total: 1900, currency: 'aed', customer_details: { email: 'pack-buyer@example.com' }, metadata: { wallet_id: w0.id, kind: 'pack' } };
+  const c1 = await signed(packSession);
+  const c2 = await signed(packSession);
+  const w1 = (await call('wallet')).data.wallet;
+  ok(c1.wallet === 'credited' && c2.wallet === 'already' && w1.pack.changes === 20 && w1.pack.previews === 2, 'a paid pack credits 20 changes and 2 previews, once (a replayed webhook adds nothing)');
+  const paidEdit = await sse('edit', { project: p2.id, prompt: 'Make the hero headline shorter', page: 'home', fp: fp2 });
+  ok(first(paidEdit.events, 'done')?.wallet?.pack?.changes === 19, 'the next change is paid from the pack (19 left)');
+
+  const planSession = { id: `cs_test_plan${randomBytes(8).toString('hex')}`, status: 'complete', payment_status: 'paid', mode: 'subscription', amount_total: 9900, currency: 'aed', subscription: 'sub_test_local', customer: 'cus_test_local', metadata: { wallet_id: w0.id, kind: 'plan' } };
+  await signed(planSession);
+  const w2 = (await call('wallet')).data.wallet;
+  ok(w2.plan?.changesLeft === 300 && w2.plan?.previewsLeft === 30 && w2.plan.renews > Date.now(), 'the monthly plan gives 300 changes and 30 previews');
+  const planEdit = await sse('edit', { project: p2.id, prompt: 'Make the hero headline shorter', page: 'home', fp: fp2 });
+  const w3 = first(planEdit.events, 'done')?.wallet;
+  ok(w3?.plan?.changesLeft === 299 && w3?.pack?.changes === 19, 'with both, the plan pays first and the pack is kept');
+  const again = await call('buy', { method: 'POST', body: { kind: 'plan', fp: fp2 } });
+  ok(again.status === 409 && again.data.error?.code === 'has_plan', 'a browser on the plan cannot buy it twice');
+  const cancel = await call('plan/cancel', { method: 'POST', body: {} });
+  ok(cancel.status === 200 && cancel.data.wallet?.plan?.status === 'canceling', 'cancelling keeps the plan until the month ends');
+  wallet = 'not-a-real-wallet-token-0000000000';
+  ok((await call('wallet')).data.wallet === null, 'a made-up wallet token gets nothing');
 
   console.log(`\n${failures ? `${failures} of ${step} checks FAILED` : `All ${step} checks passed`}`);
   process.exit(failures ? 1 : 0);

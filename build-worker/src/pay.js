@@ -3,6 +3,13 @@ import { hmacHex, safeEqual } from './util.js';
 
 export const DEPOSIT = { amount: 50000, currency: 'aed' }; // AED 500.00, in fils
 
+async function stripeGet(env, path) {
+  const r = await fetch(`https://api.stripe.com/v1/${path}`, { headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data?.error?.message || `Stripe ${r.status}`), { status: r.status === 404 ? 404 : 502 });
+  return data;
+}
+
 async function stripe(env, path, params) {
   const r = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: 'POST',
@@ -38,22 +45,44 @@ export async function depositCheckout(env, { lead, origin }) {
   });
 }
 
-/** Checkout for the AED 99/month self-serve plan (only with SELF_SERVE_ENABLED=1 and a price id). */
-export async function planCheckout(env, { lead, origin }) {
-  const back = `${origin}/build?project=${encodeURIComponent(lead.project_id || '')}`;
-  return stripe(env, 'checkout/sessions', {
-    mode: 'subscription',
-    'line_items[0][price]': env.STRIPE_PRICE_SELF_SERVE,
+/** Checkout for a pack (one payment) or the monthly plan (a subscription), credited to a wallet. */
+export async function walletCheckout(env, { kind, wallet, offer, origin, project }) {
+  const back = `${origin}/build?${project ? `project=${encodeURIComponent(project)}&` : ''}`;
+  const common = {
+    client_reference_id: wallet.id,
+    'metadata[wallet_id]': wallet.id,
+    'metadata[kind]': kind,
     'line_items[0][quantity]': '1',
-    ...(lead.email ? { customer_email: lead.email } : {}),
-    client_reference_id: lead.id,
-    'metadata[lead_id]': lead.id,
-    'metadata[kind]': 'self_serve',
-    'subscription_data[metadata][lead_id]': lead.id,
-    success_url: `${back}&plan=active&lead=${lead.id}`,
-    cancel_url: `${back}&plan=cancelled&lead=${lead.id}`,
+    'line_items[0][price_data][currency]': 'aed',
+    'line_items[0][price_data][unit_amount]': String(offer.price * 100),
+    ...(wallet.email ? { customer_email: wallet.email } : {}),
+    success_url: `${back}paid=${kind}&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${back}paid=cancelled`,
+  };
+  if (kind === 'pack') {
+    return stripe(env, 'checkout/sessions', {
+      ...common,
+      mode: 'payment',
+      'line_items[0][price_data][product_data][name]': `Kayro Build: ${offer.changes} changes and ${offer.previews} new previews`,
+      'line_items[0][price_data][product_data][description]': 'One-off credit for kayrointer.com/build. Never expires.',
+      'payment_intent_data[metadata][wallet_id]': wallet.id,
+      'payment_intent_data[description]': 'Kayro Build credit pack',
+    });
+  }
+  return stripe(env, 'checkout/sessions', {
+    ...common,
+    mode: 'subscription',
+    'line_items[0][price_data][recurring][interval]': 'month',
+    'line_items[0][price_data][product_data][name]': 'Kayro Build plan',
+    'line_items[0][price_data][product_data][description]': `${offer.changes} changes and ${offer.previews} new previews a month on kayrointer.com/build. Cancel any time.`,
+    'subscription_data[metadata][wallet_id]': wallet.id,
+    'subscription_data[description]': 'Kayro Build plan',
   });
 }
+
+export const retrieveCheckout = (env, id) => stripeGet(env, `checkout/sessions/${encodeURIComponent(id)}`);
+export const getSubscription = (env, id) => stripeGet(env, `subscriptions/${encodeURIComponent(id)}`);
+export const cancelSubscription = (env, id) => stripe(env, `subscriptions/${encodeURIComponent(id)}`, { cancel_at_period_end: 'true' });
 
 /** Verifies a Stripe webhook signature (v1 scheme, 5-minute tolerance). Returns the event or null. */
 export async function verifyWebhook(env, raw, header) {

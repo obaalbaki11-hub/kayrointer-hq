@@ -20,14 +20,15 @@ import { newDoc, addSection, applyOp, createParser, toMarkup, textOf, docSize, p
 import { makePlan, routeEdit, streamText, RefusedError } from './ai.js';
 import { GENERATE_SYSTEM, generateUser, EDIT_SYSTEM, editUser, routeUser, REPAIR_NOTE } from './prompts.js';
 import { ipHash, cleanFp, isAdmin, verifyTurnstile, issuePass, checkPass, usage, take, overCap, logCall, limitsOf } from './limits.js';
-import { depositCheckout, planCheckout, verifyWebhook, sendEmail, leadEmail, stripeReady, stripeTestMode, DEPOSIT } from './pay.js';
+import { depositCheckout, walletCheckout, retrieveCheckout, verifyWebhook, sendEmail, leadEmail, stripeReady, stripeTestMode, DEPOSIT } from './pay.js';
+import { offers, walletFrom, createWallet, walletView, canPay, payFrom, creditSession, cancelPlan, refreshPlan } from './wallet.js';
 import { sharePage, notFoundPage, SHARE_CSP } from './share.js';
 import { rid, token, sha256, json, fail, body, sse, day } from './util.js';
 
 const MAX_DOC = 400_000;
 const MAX_VERSIONS = 300;
 const REFUSAL = 'I can’t build that one, but I’d be glad to build a site or app for your own business instead.';
-const EVENTS = new Set(['prompt_submitted', 'preview_completed', 'edit_made', 'inline_edit', 'share_created', 'make_real_clicked', 'lead_submitted', 'deposit_started', 'deposit_paid', 'version_restored', 'limit_reached']);
+const EVENTS = new Set(['prompt_submitted', 'preview_completed', 'edit_made', 'inline_edit', 'share_created', 'make_real_clicked', 'lead_submitted', 'deposit_started', 'deposit_paid', 'version_restored', 'limit_reached', 'paywall_shown', 'purchase_started', 'purchase_done', 'plan_canceled']);
 
 export default {
   async fetch(request, env, ctx) {
@@ -48,6 +49,9 @@ export default {
         if (route === 'edit') return await edit(request, env, ctx, admin);
         if (route === 'lead') return await lead(request, env, ctx, admin);
         if (route === 'checkout') return await checkout(request, env);
+        if (route === 'buy') return await buy(request, env, admin);
+        if (route === 'claim') return await claim(request, env, ctx);
+        if (route === 'plan/cancel') return await planCancel(request, env);
         if (route === 'event') return await event(request, env);
         let m;
         if ((m = /^project\/([a-z0-9]{6,16})\/(save|restore|share)$/.exec(route))) {
@@ -72,6 +76,7 @@ export default {
           return v ? json({ version: { n: v.n, kind: v.kind, label: v.label, created_at: v.created_at }, doc: JSON.parse(v.doc) }) : fail(404, 'not_found', 'No such version');
         }
         if (route === 'admin/summary' && admin) return await adminSummary(env);
+        if (route === 'wallet') return await walletInfo(request, env);
       }
       return fail(404, 'not_found', 'Not found');
     } catch (err) {
@@ -82,6 +87,17 @@ export default {
   },
 };
 
+/**
+ * The site the visitor is on, for links we hand back (share links, Stripe return URLs). Pages send an Origin
+ * header with every POST; it is trusted only for known hosts, so no one can point a payment's return link
+ * somewhere else. Falls back to the request URL (in production that is kayrointer.com itself).
+ */
+const ORIGINS = [/^https:\/\/(www\.)?kayrointer\.com$/, /^https:\/\/kayro-build\.[a-z0-9-]+\.workers\.dev$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
+function siteOrigin(request) {
+  const o = request.headers.get('origin') || '';
+  return ORIGINS.some((re) => re.test(o)) ? o : new URL(request.url).origin;
+}
+
 /* ---------- config and session ---------- */
 
 function config(env, admin) {
@@ -90,6 +106,7 @@ function config(env, admin) {
     turnstileSiteKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY || '' : '',
     limits: limitsOf(env),
     selfServe: env.SELF_SERVE_ENABLED === '1',
+    offers: offers(env),
     payments: stripeReady(env) ? (stripeTestMode(env) ? 'test' : 'live') : 'stub',
     deposit: { amount: DEPOSIT.amount / 100, currency: 'AED' },
     mock: env.KB_MOCK === '1',
@@ -103,11 +120,11 @@ async function session(request, env) {
   const ip = await ipHash(env, request);
   // a visitor who still holds a valid pass only refreshes their usage numbers
   const held = request.headers.get('x-kb-pass');
-  if (held && (await checkPass(env, held, fp, ip))) return json({ pass: held, usage: await usage(env, ip, fp) });
+  if (held && (await checkPass(env, held, fp, ip))) return json({ pass: held, usage: await usage(env, ip, fp), wallet: walletView(env, await refreshPlan(env, await walletFrom(env, request))) });
   const t = await verifyTurnstile(env, request, b.turnstile);
   if (!t.ok) return fail(403, 'turnstile', 'We could not confirm you are human. Please try again.');
   const pass = await issuePass(env, fp, ip);
-  return json({ pass, usage: await usage(env, ip, fp) });
+  return json({ pass, usage: await usage(env, ip, fp), wallet: walletView(env, await walletFrom(env, request)) });
 }
 
 /** Checks pass, daily limit and spend cap. Returns { ip, fp } or a Response. */
@@ -117,11 +134,33 @@ async function gate(request, env, b, kind, admin) {
   if (admin) return { ip, fp };
   if (!fp || !(await checkPass(env, request.headers.get('x-kb-pass'), fp, ip))) return fail(401, 'pass', 'Please confirm you are human first.');
   const u = await usage(env, ip, fp);
-  if (kind === 'gen' && u.gensLeft <= 0) return fail(429, 'limit', 'You have used today’s free previews.', { usage: u });
-  if (kind === 'edit' && u.editsLeft <= 0) return fail(429, 'limit', 'You have used today’s free edits.', { usage: u });
+  const freeLeft = kind === 'gen' ? u.gensLeft : u.editsLeft;
+  if (freeLeft <= 0) {
+    const w = await walletFrom(env, request);
+    if (!w || !(await canPay(env, w, kind))) {
+      return fail(402, 'payment', kind === 'gen' ? 'You have used today’s free previews.' : 'You have used today’s free changes.',
+        { usage: u, wallet: walletView(env, w), offers: offers(env), kind });
+    }
+  }
   if (await overCap(env)) return fail(503, 'capacity', 'Kayro Build is at capacity for today.');
   return { ip, fp };
 }
+
+/** Takes one preview or change: from today's free allowance first, then from the wallet. null = nothing left. */
+async function spend(env, request, g, kind) {
+  const u = await usage(env, g.ip, g.fp);
+  if ((kind === 'gen' ? u.gensLeft : u.editsLeft) > 0) return { source: 'free', give: await take(env, g.ip, g.fp, kind) };
+  const w = await walletFrom(env, request);
+  return w ? payFrom(env, w, kind) : null;
+}
+
+/** What the page shows under the chat: free allowance left today, plus plan and pack credits. */
+async function quota(env, request, g, admin) {
+  if (admin) return { usage: null, wallet: null };
+  return { usage: await usage(env, g.ip, g.fp), wallet: walletView(env, await walletFrom(env, request)) };
+}
+
+const PAYWALL = (env, kind) => ({ code: 'payment', kind, offers: offers(env), message: kind === 'gen' ? 'You have used today’s free previews.' : 'You have used today’s free changes.' });
 
 /* ---------- generation ---------- */
 
@@ -133,7 +172,9 @@ async function generate(request, env, ctx, admin) {
   if (g instanceof Response) return g;
 
   return sse(ctx, async (send) => {
-    const give = admin ? async () => {} : await take(env, g.ip, g.fp, 'gen');
+    const spent = admin ? { source: 'admin', give: async () => {} } : await spend(env, request, g, 'gen');
+    if (!spent) { send('error', PAYWALL(env, 'gen')); return; }
+    const give = spent.give;
     const id = rid(10);
     const owner = token();
     const now = Date.now();
@@ -230,7 +271,7 @@ async function generate(request, env, ctx, admin) {
       env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, 'user', prompt, null, now),
       env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(id, 'assistant', say, version.n, Date.now()),
     ]);
-    send('done', { version, doc, say, truncated, usage: admin ? null : await usage(env, g.ip, g.fp) });
+    send('done', { version, doc, say, truncated, ...(await quota(env, request, g, admin)) });
   });
 }
 
@@ -298,7 +339,9 @@ async function edit(request, env, ctx, admin) {
   } : null;
 
   return sse(ctx, async (send) => {
-    const give = admin ? async () => {} : await take(env, g.ip, g.fp, 'edit');
+    const spent = admin ? { source: 'admin', give: async () => {} } : await spend(env, request, g, 'edit');
+    if (!spent) { send('error', PAYWALL(env, 'edit')); return; }
+    const give = spent.give;
     await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'user', instruction, null, Date.now()).run();
     send('step', { text: 'Reading your request' });
     const pg = pageOf(doc, pageSlug);
@@ -319,7 +362,7 @@ async function edit(request, env, ctx, admin) {
       const text = route.reply || (route.route === 'refuse' ? REFUSAL : 'Got it.');
       await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'assistant', text, null, Date.now()).run();
       send(route.route === 'refuse' ? 'refused' : 'say', { message: text, text });
-      send('done', { version: null, usage: admin ? null : await usage(env, g.ip, g.fp) });
+      send('done', { version: null, ...(await quota(env, request, g, admin)) });
       return;
     }
 
@@ -389,13 +432,13 @@ async function edit(request, env, ctx, admin) {
       const text = say || 'I couldn’t make that change. Try saying it another way, or select the element in the preview first.';
       await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'assistant', text, null, Date.now()).run();
       send('say', { text });
-      send('done', { version: null, usage: admin ? null : await usage(env, g.ip, g.fp) });
+      send('done', { version: null, ...(await quota(env, request, g, admin)) });
       return;
     }
     const version = await saveVersion(env, p.id, p.head_n, working, 'edit', route.label || 'Edit');
     const reply = say || 'Done.';
     await env.DB.prepare('INSERT INTO messages (project_id, role, text, version_n, created_at) VALUES (?, ?, ?, ?, ?)').bind(p.id, 'assistant', reply, version.n, Date.now()).run();
-    send('done', { version, doc: working, say: reply, usage: admin ? null : await usage(env, g.ip, g.fp) });
+    send('done', { version, doc: working, say: reply, ...(await quota(env, request, g, admin)) });
   });
 }
 
@@ -461,8 +504,7 @@ async function share(request, env, p) {
   if (!n) return fail(409, 'no_version', 'Nothing to share yet');
   const ok = await env.DB.prepare('SELECT 1 FROM versions WHERE project_id = ? AND n = ?').bind(p.id, n).first();
   if (!ok) return fail(404, 'not_found', 'No such version');
-  const origin = new URL(request.url).origin;
-  return json(await shareFor(env, p.id, n, origin));
+  return json(await shareFor(env, p.id, n, siteOrigin(request)));
 }
 
 async function shareFor(env, projectId, n, origin) {
@@ -511,7 +553,7 @@ async function lead(request, env, ctx, admin) {
     const p = await ownedProject(request, env, String(b.project));
     if (!(p instanceof Response)) {
       project = p;
-      if (p.head_n) shareUrl = (await shareFor(env, p.id, p.head_n, new URL(request.url).origin)).url;
+      if (p.head_n) shareUrl = (await shareFor(env, p.id, p.head_n, siteOrigin(request))).url;
     }
   }
   const now = Date.now();
@@ -538,7 +580,7 @@ async function checkout(request, env) {
   const b = await body(request, 4000);
   const L = await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(String(b.lead || '')).first();
   if (!L) return fail(404, 'not_found', 'No such request');
-  const origin = new URL(request.url).origin;
+  const origin = siteOrigin(request);
   const back = `${origin}/build?project=${encodeURIComponent(L.project_id || '')}&lead=${L.id}`;
   if (L.kind === 'done_for_you') {
     if (!stripeReady(env)) {
@@ -550,13 +592,11 @@ async function checkout(request, env) {
     return json({ url: s.url });
   }
   if (L.kind === 'self_serve') {
-    if (env.SELF_SERVE_ENABLED !== '1' || !env.STRIPE_PRICE_SELF_SERVE || !stripeReady(env)) {
+    if (env.SELF_SERVE_ENABLED !== '1') {
       await env.DB.prepare("UPDATE leads SET status = 'waitlist', updated_at = ? WHERE id = ?").bind(Date.now(), L.id).run();
       return json({ waitlist: true });
     }
-    const s = await planCheckout(env, { lead: L, origin });
-    await env.DB.prepare("UPDATE leads SET status = 'checkout', stripe_session = ?, updated_at = ? WHERE id = ?").bind(s.id, Date.now(), L.id).run();
-    return json({ url: s.url });
+    return json({ buy: 'plan' }); // the plan is bought through /buy, credited to the browser's wallet
   }
   return fail(400, 'bad_request', 'Nothing to pay for');
 }
@@ -568,6 +608,12 @@ async function webhook(request, env, ctx) {
   // checkout.session.completed can arrive before a delayed payment method settles: only payment_status
   // "paid" counts; the async_payment_* events settle the rest.
   const SESSION_EVENTS = ['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed'];
+  if (SESSION_EVENTS.includes(ev.type) && ev.data?.object?.metadata?.wallet_id) {
+    const s = ev.data.object;
+    const r = await creditSession(env, s, ev.livemode);
+    if (r === 'credited') ctx.waitUntil(notifyPurchase(env, request, s, ev.livemode));
+    return json({ received: true, wallet: r });
+  }
   if (SESSION_EVENTS.includes(ev.type)) {
     const s = ev.data?.object || {};
     const leadId = s.metadata?.lead_id || s.client_reference_id;
@@ -597,6 +643,75 @@ async function webhook(request, env, ctx) {
   return json({ received: true });
 }
 
+/* ---------- paid usage: packs and the monthly plan ---------- */
+
+async function buy(request, env, admin) {
+  const b = await body(request, 4000);
+  const kind = b.kind === 'plan' || b.kind === 'pack' ? b.kind : null;
+  if (!kind) return fail(400, 'bad_request', 'Unknown purchase');
+  if (kind === 'plan' && env.SELF_SERVE_ENABLED !== '1') return fail(403, 'disabled', 'The monthly plan is not open yet.');
+  const fp = cleanFp(b.fp);
+  const ip = await ipHash(env, request);
+  if (!admin && !(fp && (await checkPass(env, request.headers.get('x-kb-pass'), fp, ip)))) return fail(401, 'pass', 'Please confirm you are human first.');
+  let w = await walletFrom(env, request);
+  let newToken = null;
+  if (!w) {
+    const c = await createWallet(env, fp);
+    w = c.wallet;
+    newToken = c.token;
+  }
+  if (kind === 'plan' && walletView(env, await refreshPlan(env, w))?.plan) return fail(409, 'has_plan', 'This browser is already on the plan.');
+  const origin = siteOrigin(request);
+  const project = /^[a-z0-9]{6,16}$/.test(String(b.project || '')) ? b.project : null;
+  if (!stripeReady(env)) return json({ token: newToken, stub: true, url: `${origin}/build?${project ? `project=${project}&` : ''}paid=stub` });
+  const s = await walletCheckout(env, { kind, wallet: w, offer: offers(env)[kind], origin, project });
+  return json({ token: newToken, url: s.url });
+}
+
+async function claim(request, env, ctx) {
+  const b = await body(request, 2000);
+  const w = await walletFrom(env, request);
+  if (!w) return fail(401, 'wallet', 'This browser has no Kayro Build credit yet.');
+  const id = String(b.session_id || '');
+  if (!/^cs_(test|live)_[A-Za-z0-9]{10,}$/.test(id)) return fail(400, 'bad_request', 'Unknown payment');
+  if (!stripeReady(env)) return fail(409, 'stub', 'Payments are not connected.');
+  const s = await retrieveCheckout(env, id);
+  if (s.metadata?.wallet_id !== w.id) return fail(403, 'forbidden', 'That payment belongs to another browser.');
+  const r = await creditSession(env, s, s.livemode);
+  if (r === 'credited') ctx.waitUntil(notifyPurchase(env, request, s, s.livemode));
+  const fresh = await env.DB.prepare('SELECT * FROM wallets WHERE id = ?').bind(w.id).first();
+  return json({ result: r, wallet: walletView(env, fresh) });
+}
+
+async function walletInfo(request, env) {
+  const w = await refreshPlan(env, await walletFrom(env, request));
+  return json({ wallet: walletView(env, w), offers: offers(env) });
+}
+
+async function planCancel(request, env) {
+  const w = await walletFrom(env, request);
+  if (!w) return fail(401, 'wallet', 'This browser has no plan.');
+  if (!(await cancelPlan(env, w))) return fail(409, 'no_plan', 'There is no active plan to cancel.');
+  const fresh = await env.DB.prepare('SELECT * FROM wallets WHERE id = ?').bind(w.id).first();
+  return json({ wallet: walletView(env, fresh) });
+}
+
+async function notifyPurchase(env, request, s, livemode) {
+  const kind = s.metadata?.kind;
+  const o = offers(env)[kind];
+  const amount = `AED ${((s.amount_total || 0) / 100).toFixed(2)}`;
+  const email = s.customer_details?.email || s.customer_email || '-';
+  const what = kind === 'plan' ? `Monthly plan started (${amount}/month)` : `Pack bought (${amount}: ${o?.changes} changes, ${o?.previews} previews)`;
+  await env.DB.prepare('INSERT INTO events (name, project_id, props, created_at) VALUES (?, ?, ?, ?)')
+    .bind('purchase', null, JSON.stringify({ kind, amount: s.amount_total, livemode }), Date.now()).run().catch(() => {});
+  await sendEmail(env, {
+    to: env.LEAD_TO || 'omarbaalbaki@kayrointer.com',
+    subject: `Kayro Build: ${what}${livemode ? '' : ' (TEST MODE)'} · ${email}`,
+    text: `${what}\nCustomer: ${email}\nStripe session: ${s.id}\nWallet: ${s.metadata?.wallet_id}\n${livemode ? '' : 'TEST MODE\n'}`,
+    replyTo: email !== '-' ? email : undefined,
+  });
+}
+
 /* ---------- analytics ---------- */
 
 async function event(request, env) {
@@ -611,11 +726,12 @@ async function event(request, env) {
 
 async function adminSummary(env) {
   const since = Date.now() - 14 * 86400_000;
-  const [leads, spend, events, projects] = await Promise.all([
+  const [leads, spend, events, projects, purchases] = await Promise.all([
     env.DB.prepare('SELECT id, kind, status, name, email, phone, business, project_id, share_id, created_at FROM leads ORDER BY created_at DESC LIMIT 50').all(),
     env.DB.prepare('SELECT day, usd, calls FROM spend_daily ORDER BY day DESC LIMIT 14').all(),
     env.DB.prepare('SELECT name, COUNT(*) AS n FROM events WHERE created_at > ? GROUP BY name ORDER BY n DESC').bind(since).all(),
     env.DB.prepare('SELECT id, title, head_n, cost_usd, created_at FROM projects ORDER BY created_at DESC LIMIT 30').all(),
+    env.DB.prepare('SELECT session_id, wallet_id, kind, amount, currency, email, livemode, created_at FROM purchases ORDER BY created_at DESC LIMIT 50').all(),
   ]);
-  return json({ today: day(), leads: leads.results, spend: spend.results, events_14d: events.results, projects: projects.results });
+  return json({ today: day(), leads: leads.results, spend: spend.results, events_14d: events.results, projects: projects.results, purchases: purchases.results });
 }

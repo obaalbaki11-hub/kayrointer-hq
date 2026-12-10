@@ -104,3 +104,32 @@ CREATE TABLE IF NOT EXISTS events (
   created_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_name ON events(name, created_at);
+
+-- Paid usage (added 2026-12-10). A wallet belongs to one browser (its token lives in localStorage).
+CREATE TABLE IF NOT EXISTS wallets (
+  id                  TEXT PRIMARY KEY,
+  token_hash          TEXT NOT NULL UNIQUE,
+  fp                  TEXT,
+  email               TEXT,
+  pack_changes        INTEGER NOT NULL DEFAULT 0,   -- one-off packs, never expire
+  pack_previews       INTEGER NOT NULL DEFAULT 0,
+  plan_status         TEXT,                         -- active | canceling | canceled
+  plan_subscription   TEXT,
+  plan_customer       TEXT,
+  plan_period_end     INTEGER,                      -- ms; the monthly allowance resets after it
+  plan_changes_used   INTEGER NOT NULL DEFAULT 0,
+  plan_previews_used  INTEGER NOT NULL DEFAULT 0,
+  created_at          INTEGER NOT NULL,
+  updated_at          INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS purchases (
+  session_id  TEXT PRIMARY KEY,                     -- Stripe Checkout session; makes crediting idempotent
+  wallet_id   TEXT NOT NULL,
+  kind        TEXT NOT NULL,                        -- pack | plan
+  amount      INTEGER,
+  currency    TEXT,
+  email       TEXT,
+  livemode    INTEGER,
+  created_at  INTEGER NOT NULL
+);

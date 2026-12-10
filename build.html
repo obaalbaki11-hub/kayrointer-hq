@@ -26,10 +26,10 @@
 <link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/build/build.css?v=2">
-<link rel="modulepreload" href="/build/doc.js?v=2">
-<link rel="modulepreload" href="/build/frame.js?v=2">
-<script type="module" src="/build/app.js?v=2"></script>
+<link rel="stylesheet" href="/build/build.css?v=3">
+<link rel="modulepreload" href="/build/doc.js?v=3">
+<link rel="modulepreload" href="/build/frame.js?v=3">
+<script type="module" src="/build/app.js?v=3"></script>
 
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebApplication","name":"Kayro Build","url":"https://kayrointer.com/build","applicationCategory":"DesignApplication","operatingSystem":"Web","description":"Prompt-to-preview builder by Kayro Interactive, Dubai: websites, web apps, AI agent systems, ERP, clipping campaigns, brands and games, previewed live in seconds.","offers":[{"@type":"Offer","price":"0","priceCurrency":"AED","description":"Free live preview"},{"@type":"Offer","price":"999","priceCurrency":"AED","description":"Kayro builds your website, from AED 999"}],"provider":{"@type":"Organization","name":"Kayro Interactive","url":"https://kayrointer.com","address":{"@type":"PostalAddress","addressLocality":"Dubai","addressCountry":"AE"}}}
@@ -182,7 +182,7 @@
       </button>
       <button type="button" class="path" data-go="self" id="path-self">
         <span class="path-h">Build it yourself</span>
-        <span class="path-p">Keep editing here, publish it and connect your own domain.</span>
+        <span class="path-p">Keep editing here with far more changes and new previews every month.</span>
         <span class="path-price"><b>AED 99 / month</b> <span id="self-note"></span></span>
       </button>
     </div>
@@ -223,13 +223,13 @@
 
   <form data-step="self" id="self-form" hidden novalidate>
     <h2>Build it yourself</h2>
-    <p class="mute" id="self-copy">Publishing, your own domain and more edits, for AED 99 a month.</p>
-    <div class="grid2">
-      <div><label class="lab" for="s-name">Name</label><input id="s-name" autocomplete="name"></div>
-      <div><label class="lab" for="s-email">Email</label><input id="s-email" type="email" autocomplete="email" required></div>
-    </div>
-    <p class="err" id="self-err" role="alert"></p>
-    <div class="dlg-actions"><button type="submit" class="btn pri" id="self-btn">Continue</button><button type="button" class="btn ghost" data-go="choose">Back</button></div>
+    <p class="mute" id="self-copy"></p>
+    <ul class="incl">
+      <li>Changes and new previews well beyond the free daily allowance</li>
+      <li>Your previews, versions and share links stay in this browser</li>
+      <li>Paid securely through Stripe; cancel from the builder</li>
+    </ul>
+    <div class="dlg-actions"><button type="submit" class="btn pri" id="self-btn">Continue to payment</button><button type="button" class="btn ghost" data-go="choose">Back</button></div>
   </form>
 
   <div data-step="done" hidden>

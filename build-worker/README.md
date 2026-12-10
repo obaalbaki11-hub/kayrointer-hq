@@ -18,6 +18,22 @@ posting plan and the 150k-views guarantee), **brand** (an identity board with li
 and **game** (a small original playable canvas game). Apps, agents and ERPs use an app layout: a sidebar
 shell and one module visible at a time. **audit** requests are sent to /audit and build nothing.
 
+## Free use and paying
+
+Free per visitor per day (IP and device each counted): 3 new previews and 3 changes. Inline text edits are
+free. After that the builder shows a paywall with two Stripe Checkout options (AED, live keys in production):
+
+- **Pack**: AED 19 once, 20 changes and 2 new previews, never expire.
+- **Plan**: AED 99 a month, 300 changes and 30 new previews each month, cancel any time (it runs to the end
+  of the paid month).
+
+Credits live in a wallet tied to the browser (`src/wallet.js`; token in localStorage, header `X-KB-Wallet`).
+The wallet is created before Checkout and its id rides in the session metadata, so the webhook credits it
+even if the visitor never comes back; the page also claims the session on return. Each session credits once.
+The plan's month rolls over lazily: when it ends, the Worker asks Stripe whether the subscription renewed.
+Prices and allowances are the `PACK_*` and `PLAN_*` vars in `wrangler.toml`. A paid plan is per browser: to
+move it to another device, an admin updates the wallet by hand for now.
+
 ## How it fits together
 
 ```
@@ -93,7 +109,7 @@ With `KB_MOCK=0` and an `ANTHROPIC_API_KEY` in `.dev.vars`, it calls Claude for 
 | `MODEL_STRONG`, `MODEL_FAST` | var | `claude-opus-5-5`, `claude-haiku-5-5` |
 | `GEN_EFFORT`, `EDIT_EFFORT` | var | effort for the strong model (`low` by default, for speed) |
 | `STRONG_FAST_MODE` | var | `1`: fast mode on the strong model (about 2.5x faster output, 2x price) |
-| `ANON_GEN_LIMIT`, `ANON_EDIT_LIMIT` | var | 3 and 10 a day, counted per IP and per device |
+| `ANON_GEN_LIMIT`, `ANON_EDIT_LIMIT` | var | 3 and 3 a day, counted per IP and per device |
 | `DAILY_SPEND_CAP_USD` | var | after this, new work pauses with a "leave your email" state |
 | `MAX_OUTPUT_CHARS` | var | hard stop for one answer (160,000) |
 | `LEAD_TO`, `EMAIL_FROM`, `SITE_URL` | var | lead emails and links |

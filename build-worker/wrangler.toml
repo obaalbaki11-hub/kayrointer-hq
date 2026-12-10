@@ -32,8 +32,14 @@ database_id = "ed38c68c-26ad-44e1-b3f6-35bbb0ad9708"
 [vars]
 # Feature flag: the builder answers only when this is "1". Omar opened it to the public on 2026-12-09.
 BUILD_ENABLED = "1"
-# Self-serve plan (AED 99/month). "0" shows an early-access list instead of a checkout.
-SELF_SERVE_ENABLED = "0"
+# Paid usage after the free allowance: a one-off pack and a monthly plan (Stripe Checkout, AED).
+SELF_SERVE_ENABLED = "1"
+PACK_PRICE_AED = "19"
+PACK_CHANGES = "20"
+PACK_PREVIEWS = "2"
+PLAN_PRICE_AED = "99"
+PLAN_CHANGES = "300"
+PLAN_PREVIEWS = "30"
 # Models: a strong one for whole pages and big edits, a fast one for plans, routing and small edits.
 MODEL_STRONG = "claude-opus-5-5"
 MODEL_FAST = "claude-haiku-5-5"
@@ -44,7 +50,7 @@ EDIT_EFFORT = "low"
 STRONG_FAST_MODE = "1"
 # Limits per visitor per day (IP and device are each counted), and a global spend cap in USD.
 ANON_GEN_LIMIT = "3"
-ANON_EDIT_LIMIT = "10"
+ANON_EDIT_LIMIT = "3"
 DAILY_SPEND_CAP_USD = "25"
 MAX_OUTPUT_CHARS = "160000"
 # Where lead summaries go.
