@@ -1,6 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- Google tag (gtag.js) - Google Ads -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=AW-18567902530"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'AW-18567902530');
+</script>
+<script defer src="/assets/contact-conversion.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Free website scan in 3 minutes | Kayro Interactive</title>
@@ -658,13 +667,19 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
     }).catch(function(){btn.disabled=false;alert('We could not reach the payment page. Try again in a moment.')});
   }
 
+  /* Google Ads purchase conversion for the paid scan: fired once per Checkout Session, only after the API has confirmed the payment */
+  function paidConv(sid){
+    try{if(sessionStorage.getItem(sid))return;sessionStorage.setItem(sid,'1')}catch(e){}
+    if(typeof gtag==='function')gtag('event','conversion',{send_to:'AW-18567902530/WscfCOTyj8kdEMLq7pVF',value:10.0,currency:'AED',transaction_id:sid});
+  }
+
   /* arriving from a link or from Stripe */
   var paid=params.get('paid'),scanId=params.get('scan'),fixed=params.get('fixed'),pre=params.get('url');
   if(pre)$('#url').value=pre;
   if(paid&&/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(paid)){
     results.hidden=false;show('scan');$('#p-host').textContent='Payment received';$('#p-stage').textContent='Starting your scan';goTo();
     api('/api/scans',{session:paid,device:device}).then(function(d){
-      if(d._status===200&&d.id){if(d.status==='done')load(d.id);else watch(d.id,d.url)}
+      if(d._status===200&&d.id){paidConv(paid);if(d.status==='done')load(d.id);else watch(d.id,d.url)}
       else{show(null);setErr(d.error||'We could not confirm that payment.');results.hidden=true}
     });
   }else if(fixed&&/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(fixed)){
