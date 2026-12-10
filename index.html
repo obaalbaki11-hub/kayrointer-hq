@@ -32,6 +32,8 @@
 </script>
 
 <style>
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/plex-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:600;font-display:swap;src:url(/assets/fonts/plex-600.woff2) format("woff2")}
 @font-face{font-family:"Manrope";font-style:normal;font-weight:200 800;font-display:swap;src:url(/assets/fonts/manrope-latin.woff2) format("woff2")}
 :root{
   color-scheme:light;
@@ -123,15 +125,31 @@ nav.bar{display:flex;align-items:center;justify-content:space-between;gap:24px;p
 .card p{font-size:15px;line-height:1.6;color:var(--mute)}
 .card .txt{padding:4px 10px 14px}
 .vis{height:200px;border-radius:16px;background:var(--soft);position:relative;overflow:hidden}
-.erp{padding:16px 18px;display:flex;flex-direction:column;gap:7px}
-.erp .hd{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700}
-.erp .live{display:flex;align-items:center;gap:6px;color:var(--ok);font-weight:600}.erp .live i{width:6px;height:6px;border-radius:50%;background:var(--ok);animation:pulse 1.6s infinite}
-.erp .row{display:flex;align-items:center;gap:10px;background:#fff;border-radius:9px;padding:7px 10px;font-size:12px}
-.erp .row span{width:64px;flex-shrink:0;color:var(--mute)}
-.erp .row b{flex-grow:1;height:5px;border-radius:3px;background:var(--line2);overflow:hidden}
-.erp .row b i{display:block;height:100%;background:var(--acc);transition:width .8s ease}
-.erp .row.warn b i{background:var(--amber)}
-.erp .row strong{flex-shrink:0;white-space:nowrap}
+/* ERP card: a small Kayro ERP screen (the live ERP's own colours, type and parts) */
+.vis.erp{container-type:inline-size;display:flex;background:#f3f4f6;font-family:"IBM Plex Sans",system-ui,sans-serif;color:#1b1f24;font-variant-numeric:tabular-nums;border:1px solid #e1e4e8}
+.erp .rail{width:46px;flex-shrink:0;background:#0f1b33;display:flex;flex-direction:column;align-items:center;gap:9px;padding:12px 0}
+.erp .rail .mk{width:12px;height:12px;background:#1f5fd1;border-radius:2px;margin-bottom:6px}
+.erp .rail i{width:16px;height:4px;border-radius:2px;background:#3a4864}
+.erp .rail i.on{background:#d7deea;box-shadow:-11px 0 0 0 #1f5fd1}
+.erp .main{flex-grow:1;min-width:0;display:flex;flex-direction:column}
+.erp .bar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-bottom:1px solid #e1e4e8;padding:6px 12px;font-size:12px;font-weight:600}
+.erp .bar em{font-style:normal;font-size:10px;font-weight:600;color:#fff;background:#1f5fd1;border-radius:5px;padding:3px 8px}
+.erp .body{padding:8px 10px;display:flex;flex-direction:column;gap:7px;min-height:0}
+.erp .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.erp .kpi{background:#fff;border:1px solid #e1e4e8;border-radius:6px;box-shadow:0 1px 2px rgba(16,24,40,.05);padding:5px 8px;min-width:0}
+.erp .kpi.hot{box-shadow:inset 3px 0 0 #1f5fd1,0 1px 2px rgba(16,24,40,.05)}
+.erp .kpi span{display:block;font-size:9.5px;color:#57606a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.erp .kpi b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.erp .kpi small{font-size:9px;font-weight:600;color:#127a3e;margin-left:3px}
+.erp .tbl{background:#fff;border:1px solid #e1e4e8;border-radius:6px;overflow:hidden;font-size:10.5px}
+.erp .tr{display:grid;grid-template-columns:50px minmax(0,1fr) 54px 52px;align-items:center;gap:6px;padding:3px 8px;border-top:1px solid #eef0f3}
+@container (max-width:300px){.erp .kpis{grid-template-columns:1.4fr 1fr}.erp .kpi:nth-child(3){display:none}.erp .tr{grid-template-columns:50px 54px minmax(0,1fr)}.erp .tr span:nth-child(2){display:none}}
+.erp .tr:first-child{border-top:0;background:#f7f8fa;color:#57606a;font-size:9px;font-weight:600}
+.erp .tr span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.erp .tr .n{text-align:right}
+.slide .word.erpword{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;letter-spacing:-.03em;color:#fff}
+.erp .st{justify-self:start;font-size:9px;font-weight:600;border-radius:99px;padding:1px 7px;transition:background .4s,color .4s}
+.erp .st.paid{color:#127a3e;background:#e7f5ec}.erp .st.pend{color:#8a5300;background:#fff4e0}.erp .st.due{color:#b42318;background:#fdecec}
 .web{padding:18px;display:flex;flex-direction:column;gap:10px}
 .web .chrome{display:flex;gap:6px;align-items:center}.web .chrome i{width:7px;height:7px;border-radius:50%;background:#C9CED8}.web .chrome b{margin-left:8px;height:12px;flex-grow:1;border-radius:6px;background:var(--line2)}
 .ln{height:8px;border-radius:6px}
@@ -308,10 +326,10 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
           <div class="logo"><span class="word" style="letter-spacing:.4em">ROTH</span></div>
           <div class="bot"><p>Our own sunglasses brand. The first batch sold out in 1.5 days.</p><a class="go" href="https://rothbureau.com" aria-label="Visit ROTH"><svg width="18" height="18" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h12M12 6l5 5-5 5"/></svg></a></div>
         </div>
-        <div class="slide" style="background:#00173A;color:#07D4ED" role="group" aria-label="Kayro ERP">
+        <div class="slide" style="background:#0f1b33;color:#d7deea;box-shadow:inset 0 4px 0 #1f5fd1" role="group" aria-label="Kayro ERP">
           <div class="top"><span>ERP · Our own</span><span>Runs Kayro daily</span></div>
-          <div class="logo"><span class="word" style="letter-spacing:-.04em">Kayro ERP</span></div>
-          <div class="bot"><p style="color:#E6F0FF">Our own ERP: invoicing, orders and delivery, stock and reorders, and double-entry books, synced with Stripe every hour.</p></div>
+          <div class="logo"><span class="word erpword">Kayro ERP</span></div>
+          <div class="bot"><p style="color:#d7deea">Our own ERP: invoicing, orders and delivery, stock and reorders, and double-entry books, synced with Stripe every hour.</p></div>
         </div>
         <div class="slide" style="background:#1C1407;color:#E2B04A" role="group" aria-label="Bell2Bell">
           <div class="top"><span>Game · Browser</span><span>Playable now</span></div>
@@ -362,11 +380,23 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
     <div class="cards rv">
       <article class="card">
         <div class="vis erp" aria-hidden="true">
-          <div class="hd"><span>Operations</span><span class="live"><i></i>Live</span></div>
-          <div class="row"><span>Inventory</span><b><i style="width:62%"></i></b><strong>1,284 SKUs</strong></div>
-          <div class="row"><span>Orders</span><b><i style="width:48%"></i></b><strong>46 today</strong></div>
-          <div class="row warn"><span>Invoices</span><b><i style="width:30%"></i></b><strong>3 due</strong></div>
-          <div class="row"><span>Payroll</span><b><i style="width:85%"></i></b><strong>Ready</strong></div>
+          <div class="rail"><span class="mk"></span><i class="on"></i><i></i><i></i><i></i><i></i></div>
+          <div class="main">
+            <div class="bar"><span>Dashboard</span><em>New</em></div>
+            <div class="body">
+              <div class="kpis">
+                <div class="kpi hot"><span>Revenue, AED</span><b id="erp-rev">184,250</b></div>
+                <div class="kpi"><span>Orders today</span><b id="erp-ord">46</b></div>
+                <div class="kpi"><span>In stock</span><b>1,284</b></div>
+              </div>
+              <div class="tbl">
+                <div class="tr"><span>Invoice</span><span>Customer</span><span>Status</span><span class="n">Amount</span></div>
+                <div class="tr"><span>KI-0142</span><span>Al Noor Trading</span><span class="st paid">Paid</span><span class="n">12,600</span></div>
+                <div class="tr"><span>KI-0143</span><span>Marina Foods</span><span class="st pend" id="erp-st">Pending</span><span class="n">4,830</span></div>
+                <div class="tr"><span>KI-0139</span><span>Gulf Build Co.</span><span class="st due">Overdue</span><span class="n">9,450</span></div>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="txt"><h3>ERP systems</h3><p>Inventory, orders, invoicing and accounts in one system, built around how your business runs. Kayro runs on its own.</p></div>
       </article>
@@ -574,8 +604,11 @@ footer .fl{display:flex;gap:24px;flex-wrap:wrap}
   /* game grid + ERP bars */
   var game=$('#game');
   for(var c=0;c<48;c++){var cell=document.createElement('i');cell.style.animationDelay=(((c*37)%23)/7).toFixed(2)+'s';if((c*7)%5===0)cell.style.background='#1F4FFF';else if((c*3)%7===0)cell.style.background='#111318';game.appendChild(cell)}
-  var erp=$$('.erp .row b i'),base=[62,48,30,85],n=0;
-  if(!reduce)setInterval(function(){n++;erp.forEach(function(b,k){b.style.width=Math.min(100,base[k]+((n+k)%4)*4)+'%'})},1500);
+  // the ERP card: an invoice gets paid, revenue and orders tick up, then it starts over
+  var est=$('#erp-st'),erev=$('#erp-rev'),eord=$('#erp-ord'),en=0;
+  if(est&&!reduce)setInterval(function(){if(document.hidden)return;en=(en+1)%4;var paid=en>=2;
+    est.className='st '+(paid?'paid':'pend');est.textContent=paid?'Paid':'Pending';
+    erev.textContent=(184250+(paid?4830:0)).toLocaleString('en-US');eord.textContent=46+en},1800);
 
   /* Kayro Build preview */
   var PRE=[
