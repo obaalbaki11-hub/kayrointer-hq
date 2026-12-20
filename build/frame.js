@@ -126,7 +126,8 @@ export function frameRuntime(opts) {
     var m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
     if (!m) return '#ffffff';
     var n = parseInt(m[1], 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-    var f = function (v) { return Math.round(v + (255 - v) * 0.55); };
+    var k = (r + g + b) / 3 < 90 ? 0.10 : 0.55; // dark pages get a quiet shimmer
+    var f = function (v) { return Math.round(v + (255 - v) * k); };
     return 'rgb(' + f(r) + ',' + f(g) + ',' + f(b) + ')';
   }
 

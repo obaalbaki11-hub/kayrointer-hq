@@ -15,7 +15,7 @@
 <title>AI Website, App &amp; Agent Builder in Dubai | Kayro Build</title>
 <meta name="description" content="Describe what you need and see it working in seconds: a website, an AI agent, an ERP, a clipping campaign, a brand or a game. Free, no signup. Kayro's Dubai studio then builds the real thing.">
 <link rel="canonical" href="https://kayrointer.com/build">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#0b0b0c">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://cdn.tailwindcss.com https://www.googletagmanager.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https://www.googletagmanager.com https://www.google.com https://google.com https://www.google.ae https://www.googleadservices.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com; frame-src 'self' https://challenges.cloudflare.com https://www.googletagmanager.com https://td.doubleclick.net; base-uri 'self'; form-action 'self'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 
@@ -32,13 +32,14 @@
 <meta name="twitter:description" content="A free, working preview of your website, AI agent, ERP, clipping plan, brand or game. No signup.">
 <meta name="twitter:image" content="https://kayrointer.com/assets/brand/og-kayro.png">
 
-<link rel="icon" href="assets/brand/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/build/build.css?v=3">
+<link rel="stylesheet" href="/build/build.css?v=4">
 <link rel="modulepreload" href="/build/doc.js?v=3">
-<link rel="modulepreload" href="/build/frame.js?v=3">
-<script type="module" src="/build/app.js?v=3"></script>
+<link rel="modulepreload" href="/build/frame.js?v=4">
+<script type="module" src="/build/app.js?v=4"></script>
+<script type="module" src="/build/city.js?v=1"></script>
 
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebApplication","name":"Kayro Build","url":"https://kayrointer.com/build","applicationCategory":"DesignApplication","operatingSystem":"Web","description":"Prompt-to-preview builder by Kayro Interactive, Dubai: websites, web apps, AI agent systems, ERP, clipping campaigns, brands and games, previewed live in seconds.","offers":[{"@type":"Offer","price":"0","priceCurrency":"AED","description":"Free live preview"},{"@type":"Offer","price":"999","priceCurrency":"AED","description":"Kayro builds your website, from AED 999"}],"provider":{"@type":"Organization","name":"Kayro Interactive","url":"https://kayrointer.com","address":{"@type":"PostalAddress","addressLocality":"Dubai","addressCountry":"AE"}}}
@@ -49,32 +50,26 @@
 
 <!-- ============ Home: one prompt box ============ -->
 <div id="home">
+  <div class="city" id="city" aria-hidden="true"><img id="city-still" alt="" hidden></div>
+  <div class="city-shade" aria-hidden="true"></div>
   <nav class="top" aria-label="Main">
     <div class="wrap">
-      <a class="mark" href="/" aria-label="Kayro Interactive, home">
-        <svg viewBox="0 0 3 3" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="2" height="2" fill="#0E61FF"/><rect x="0" y="1" width="1" height="1" fill="#07D4ED"/><rect x="1" y="2" width="1" height="1" fill="#07D4ED"/><rect x="1" y="1" width="1" height="1" fill="#00173A"/></svg>
-        <span>Kayro Interactive</span>
-      </a>
-      <div class="links">
-        <a href="/#work">Work</a><a href="/#systems">Systems</a><a href="/#audit">Audits</a><a href="/about">About</a><a href="/build" aria-current="page">Build</a>
-      </div>
-      <div class="nav-r">
-        <a class="btn ghost sm" href="/#contact">Talk to us</a>
-      </div>
+      <a class="mark" href="/" aria-label="Kayro Interactive, home"><svg viewBox="0 0 3 3" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="2" height="2" fill="#0E61FF"/><rect x="0" y="1" width="1" height="1" fill="#07D4ED"/><rect x="1" y="2" width="1" height="1" fill="#07D4ED"/><rect x="1" y="1" width="1" height="1" fill="#00173A"/></svg><span>Kayro Interactive</span></a>
+      <div class="links"><a href="/#work">Work</a><a href="/audit">Site scan</a><a href="/about">About</a></div>
+      <div class="nav-r"><a class="btn glass sm" href="/#contact">Talk to us</a></div>
     </div>
   </nav>
 
   <main class="home" id="main">
     <div class="wrap home-in">
-      <span class="eyebrow">Kayro Build · Dubai</span>
-      <h1>Describe what you need. See it working in seconds.</h1>
-      <p class="lede">A website, an AI agent, an ERP, a clipping campaign, a brand or a game, built for your business while you watch. Free, no signup. When it feels right, our studio builds the real thing.</p>
+      <h1>Describe what you need. <span>See it working in seconds.</span></h1>
+      <p class="lede">A website, an AI agent, an ERP or a game, built for your business while you watch. Free, no signup.</p>
 
       <form id="start" class="pbox" novalidate>
         <label class="sr" for="prompt">Describe what you want to build</label>
-        <textarea id="prompt" rows="3" maxlength="2000" autocomplete="off" spellcheck="true" placeholder="A booking site for my Dubai car garage"></textarea>
+        <textarea id="prompt" rows="3" maxlength="2000" autocomplete="off" spellcheck="true" placeholder="A booking site for my Dubai car garage" aria-describedby="hint"></textarea>
         <div class="pbox-bar">
-          <span class="hint">Enter to build · Shift + Enter for a new line</span>
+          <span class="hint" id="hint">Enter to build · Shift + Enter for a new line</span>
           <button class="btn pri" type="submit" id="go">Build preview <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
         </div>
       </form>

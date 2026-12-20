@@ -109,8 +109,13 @@ input::placeholder{color:#a2a3a9}
 .neck::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.65),rgba(255,255,255,.12) 22%,rgba(0,0,0,.1) 50%,rgba(255,255,255,.10) 78%,rgba(0,0,0,.65))}
 .base{position:absolute;left:50%;top:calc(100% + 168px);width:520px;height:17px;transform:translateX(-50%);border-radius:6px 6px 9px 9px;background:linear-gradient(180deg,#b9bac0,#5d5e64 18%,#2a2b2f 80%);box-shadow:0 22px 60px 12px rgba(0,0,0,.8)}
 .refl{position:absolute;left:50%;top:calc(100% + 120px);width:130%;height:230px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(92,132,220,.20),rgba(92,132,220,0))}
-.hand .neck,.hand .base,.hand .refl{display:none}.hand .case{inset:-15px;border-radius:74px;box-shadow:0 0 0 3px #6a6c73,0 0 0 5px #1b1c1f,0 60px 140px 10px rgba(47,107,255,.22)}
-.isl{display:none}.hand .isl{display:block;position:absolute;z-index:6;left:50%;top:12px;width:96px;height:27px;margin-left:-48px;border-radius:14px;background:#000;opacity:var(--k)}
+.hand .neck,.hand .base,.hand .refl{display:none}
+/* the phone: metal rim, black bezel, side keys, glass */
+.hand .case{inset:-15px;border-radius:74px;background:linear-gradient(150deg,#b4b6bd,#45464c 16%,#7d7f87 38%,#2b2c30 62%,#6a6c73 84%,#a3a5ad);box-shadow:0 60px 130px -10px rgba(47,107,255,.30),0 30px 70px rgba(0,0,0,.8)}
+.hand .case::before{content:'';position:absolute;inset:3px;border-radius:71px;background:#000;box-shadow:inset 0 0 0 1px #26272b}
+.keys{display:none}.hand .keys{display:block}.keys i{position:absolute;width:4px;border-radius:2px;background:linear-gradient(90deg,#8d8f97,#3a3b40)}.keys i:nth-child(1){left:-18px;top:17%;height:30px}.keys i:nth-child(2){left:-18px;top:23.5%;height:56px}.keys i:nth-child(3){left:-18px;top:31.5%;height:56px}.keys i:nth-child(4){right:-18px;top:26%;height:88px;transform:scaleX(-1)}
+.isl,.glass{display:none}.hand .isl{display:block;position:absolute;z-index:8;left:50%;top:13px;width:112px;height:33px;margin-left:-56px;border-radius:17px;background:#000;opacity:var(--k)}
+.hand .glass{display:block;position:absolute;inset:0;z-index:9;pointer-events:none;opacity:var(--k);background:linear-gradient(118deg,rgba(255,255,255,.10),rgba(255,255,255,.02) 26%,rgba(255,255,255,0) 26.3%)}
 /* Kayro HQ on that screen */
 .hq{position:absolute;inset:0;z-index:3;font-size:15px;line-height:20px;visibility:hidden}.hq svg{display:block}
 .hq>div{position:absolute;background:rgba(18,18,20,.94);border-radius:14px;box-sizing:border-box;padding:18px 20px;will-change:transform,opacity}
@@ -122,23 +127,42 @@ input::placeholder{color:#a2a3a9}
 .q4{right:14px;bottom:14px;width:calc(30% - 26px);height:calc(31% - 14px);display:flex;flex-direction:column}.bars{flex:1;min-height:0;display:flex;align-items:flex-end;gap:5px;margin-top:12px}.bars i{flex:1;height:calc(var(--h)*var(--g,1));background:#46474d;border-radius:3px}.bars .on{background:#fff}
 .q5{right:14px;bottom:calc(31% + 12px);width:270px}.hq .n small{letter-spacing:0}@media (max-height:820px){.q3 th,.q3 td{padding:5px 0!important}}.q5 p{margin:0;display:flex;justify-content:space-between}.tr{height:4px;border-radius:2px;background:#3a3b41;margin-top:12px}.tr i{display:block;height:4px;border-radius:2px;background:#fff;width:calc(62%*var(--g,1))}
 .hq .ttl{left:calc(26% + 44px);top:88px;background:none;padding:0;font-size:46px;line-height:52px;letter-spacing:-.04em;font-weight:300;text-shadow:0 0 18px rgba(0,0,0,.7)}
-.hand .q1,.hand .q2,.hand .q4,.hand .bar span{display:none}.hand .bar{height:92px;padding:42px 18px 0}.hand .bar b{margin:0}.hand .ttl{left:20px;white-space:nowrap;top:104px;font-size:40px;line-height:46px}.hand .q5{left:14px;right:14px;bottom:calc(20% + 12px);width:auto;padding:14px 20px}.hand .q5 .tr{margin-top:6px}.hand .q3{width:auto;right:14px;height:calc(20% - 14px)}.hand .q3 tr:nth-child(n+4){display:none}.hand .q3 :is(th,td):nth-child(n+4){display:none}
+/* the same screen as a phone app */
+.m{display:none}.hand .hq>div:not(.m){display:none}.hand .m{display:block;background:none;border-radius:0;padding:0}
+.m1{left:0;right:0;top:0;height:250px;padding:17px 24px 0!important;background:linear-gradient(180deg,rgba(11,11,12,.94) 30%,rgba(11,11,12,.6) 66%,rgba(11,11,12,0))!important}
+.sb{display:flex;justify-content:space-between;align-items:center;height:24px;padding:0 10px;font-size:17px;font-weight:500}.sb svg{width:66px;height:15px}
+.mh{display:flex;align-items:center;justify-content:space-between;margin-top:26px;font-size:17px}.mh b{display:flex;align-items:center;gap:10px;font-weight:400}.mh small{padding:5px 11px;border-radius:14px;background:rgba(60,61,67,.7);color:#d6d6da;font-size:13px;line-height:18px}
+.mt{display:flex;align-items:center;justify-content:space-between;margin-top:14px;font-size:33px;line-height:40px;font-weight:300;letter-spacing:-.04em}
+.ms{display:flex;align-items:center;gap:8px;font-size:15px;letter-spacing:0;color:#d6d6da}.ms i{width:9px;height:9px;border-radius:50%;background:#6cc05a}
+.hand .m3{left:10px;right:10px;bottom:10px;padding:10px 12px 8px;border-radius:38px 38px 50px 50px;background:rgba(22,23,26,.96);box-shadow:0 0 0 1px rgba(255,255,255,.07),0 -20px 50px rgba(0,0,0,.45)}
+.grab{display:block;width:42px;height:5px;margin:0 auto 12px;border-radius:3px;background:#4a4b51}
+.od{display:flex;align-items:flex-end;justify-content:space-between;padding:0 10px}.od small{display:block;font-size:15px;line-height:20px}.od strong{font-size:23px;line-height:30px;font-weight:400;letter-spacing:-.02em}.od .n{font-size:42px;line-height:44px}
+.m3 .tr{height:6px;border-radius:3px;margin:12px 10px 14px}.m3 .tr i{height:6px;border-radius:3px;background:linear-gradient(90deg,#2f6bff,#8fb6ff)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.duo>div{height:116px;box-sizing:border-box;padding:13px 15px;border-radius:24px;background:#26272c;display:flex;flex-direction:column}.duo small{font-size:14px;line-height:18px}.duo b{font-size:27px;line-height:34px;font-weight:300;letter-spacing:-.03em}.duo svg{flex:1;min-height:0;width:100%}.duo .bars{margin-top:6px;gap:4px}
+.tb{display:grid;grid-template-columns:repeat(4,1fr);margin-top:10px;text-align:center;font-size:13px;line-height:16px;color:#8f9096}.tb div{display:grid;justify-items:center;gap:3px;padding-bottom:12px}.tb svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.tb .on{color:#fff}
+.hb{display:block;width:128px;height:5px;margin:0 auto;border-radius:3px;background:#e4e4e6}
 .side{position:absolute;z-index:5;left:56px;top:50%;width:31%;max-width:420px;visibility:hidden}.side h2{margin:0;font-size:clamp(28px,2.7vw,42px);line-height:1.1;letter-spacing:-.04em;text-wrap:balance}.side p{text-wrap:balance;margin:16px 0 24px;font-size:16px;line-height:26px;color:#c6c7cc;max-width:360px}
-.handy .side{left:24px;right:24px;top:84px;width:auto;max-width:none;transform:none!important;text-align:center}.handy .side h2{font-size:clamp(27px,5vw,40px)}.handy .side p{text-wrap:balance;margin:10px auto 0;font-size:15px;line-height:23px}.handy .side .pill{display:none}
-@media (max-width:720px){.hero{padding:96px 20px 28px;justify-content:space-between}.hero h1{font-size:clamp(31px,9vw,44px);line-height:1.08}.hero p{margin:14px 0 0;font-size:15px;line-height:23px;max-width:350px}.brand{font-size:15px;gap:10px;white-space:nowrap}.hd .pill{padding:0 16px;font-size:14px}.hero .acts .pill{flex:1;padding:0 10px}.clk{left:20px;right:auto;bottom:100px;text-align:left}.clk b{font-size:26px;line-height:32px}.cine{height:360vh;height:360svh}
+.handy .side{left:24px;right:24px;top:78px;width:auto;max-width:none;transform:none!important;text-align:center}.handy .side h2{font-size:clamp(27px,5vw,40px)}.handy .side p{text-wrap:balance;margin:10px auto 0;font-size:15px;line-height:23px}.handy .side .pill{display:none}
+@media (max-width:720px){.hero{padding:96px 20px 28px;justify-content:space-between}.hero h1{font-size:clamp(31px,9vw,44px);line-height:1.08}.hero p{margin:14px 0 0;font-size:15px;line-height:23px;max-width:350px}.brand{font-size:15px;gap:10px;white-space:nowrap}.hd .pill{padding:0 16px;font-size:14px}.hd{padding:12px 20px}@media (max-width:374px){.hd{padding:12px 14px}.hd .pill{padding:0 13px}.brand{font-size:14px;gap:8px}}.hero .acts .pill{flex:1;padding:0 10px}.clk{left:20px;right:auto;bottom:100px;text-align:left}.clk b{font-size:26px;line-height:32px}.cine{height:360vh;height:360svh}
 .shade{background:linear-gradient(180deg,rgba(11,11,12,.7),rgba(11,11,12,0) 46%),linear-gradient(0deg,rgba(11,11,12,.85),rgba(11,11,12,0) 28%)}}
 </style>
 <section class="cine" aria-label="Kayro Interactive"><div class="st">
-<div class="world"><div class="refl"></div><div class="neck"></div><div class="base"></div><div class="case"></div>
+<div class="world"><div class="refl"></div><div class="neck"></div><div class="base"></div><div class="case"></div><div class="keys"><i></i><i></i><i></i><i></i></div>
 <div class="scr"><div class="slot" id="slotA"><img id="pA" data-src="poster" alt="" hidden><img id="pB" data-src="map" alt="" hidden></div><div class="shade"></div>
-<div class="hq" aria-hidden="true"><div class="bar"><b><svg viewBox="0 0 3 3" shape-rendering="crispEdges" aria-hidden="true" style="width: 24px; height: 24px; flex: none; display: block"><rect x="1" y="0" width="2" height="2" fill="#0E61FF"></rect><rect x="0" y="1" width="1" height="1" fill="#07D4ED"></rect><rect x="1" y="2" width="1" height="1" fill="#07D4ED"></rect><rect x="1" y="1" width="1" height="1" fill="#00173A"></rect></svg>Kayro HQ</b><span class="on">Live map</span><span>Systems</span><span>Orders</span><span>Finance</span><span>Agents</span><span>Inbox</span><small>Sample data</small></div>
+<div class="hq" aria-hidden="true">
+<div class="m m1"><div class="sb"><span id="mclk">9:41</span><svg viewBox="0 0 66 15" fill="#fff"><rect y="9" width="3" height="5" rx="1"/><rect x="5" y="6.5" width="3" height="7.5" rx="1"/><rect x="10" y="3.5" width="3" height="10.5" rx="1"/><rect x="15" y="1" width="3" height="13" rx="1"/><path d="M31 3.2c2.6 0 5 1 6.800 2.700l1.500-1.600A12 12 0 0031 1a12 12 0 00-8.300 3.300l1.500 1.600A9.800 9.800 0 0131 3.200zm0 4.200c1.500 0 2.900.6 3.900 1.500l1.500-1.600A7.800 7.800 0 0031 5.200c-2.100 0-4 .8-5.400 2.100l1.500 1.600c1-.9 2.400-1.500 3.900-1.500zM31 14l2.300-2.500a3.400 3.400 0 00-4.600 0z"/><rect x="43.500" y="1.500" width="19" height="12" rx="3.600" fill="none" stroke="#fff" stroke-opacity=".5"/><rect x="45.300" y="3.300" width="13" height="8.400" rx="2"/><rect x="63.600" y="5.500" width="1.600" height="4" rx=".8" fill-opacity=".5"/></svg></div>
+<div class="mh"><b><svg viewBox="0 0 3 3" shape-rendering="crispEdges" aria-hidden="true" style="width: 24px; height: 24px; flex: none; display: block"><rect x="1" y="0" width="2" height="2" fill="#0E61FF"></rect><rect x="0" y="1" width="1" height="1" fill="#07D4ED"></rect><rect x="1" y="2" width="1" height="1" fill="#07D4ED"></rect><rect x="1" y="1" width="1" height="1" fill="#00173A"></rect></svg>Kayro HQ</b><small>Sample data</small></div><div class="mt">Live operations<span class="ms"><i></i>6 online</span></div></div>
+<div class="m m3"><span class="grab"></span><div class="od"><div><small>Order 1048, arriving 17:40</small><strong>Dubai Marina</strong></div><span class="n" id="mpct">62%</span></div><div class="tr"><i></i></div>
+<div class="duo"><div><small>Agent tasks done</small><b>84.6%</b><svg viewBox="0 0 300 90" preserveAspectRatio="none" fill="none"><polyline points="0,41.4 5,40.0 10,43.0 15,40.7 20,41.3 25,52.0 30,73.6 35,83.0 40,72.1 45,50.2 50,46.0 55,41.9 60,40.7 65,40.1 70,41.1 75,48.3 80,47.3 85,47.1 90,47.0 95,40.9 100,42.1 105,45.3 110,46.2 115,46.0 120,39.3 125,15.8 130,11.1 135,21.7 140,35.5 145,39.3 150,43.6 155,39.9 160,48.3 165,47.7 170,44.5 175,42.0 180,48.1 185,44.7 190,47.8 195,47.5 200,44.1 205,43.1 210,45.0 215,43.3 220,40.6 225,42.0 230,47.0 235,38.1 240,31.9 245,24.0 250,11.8 255,23.1 260,36.2 265,41.1 270,48.9 275,41.0 280,43.1 285,41.0 290,45.3 295,41.8 300,42.6" stroke="#fff" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg></div><div><small>Visitors today</small><b id="mvis">1,284</b><div class="bars"><i style="--h:26%"></i><i style="--h:36%"></i><i style="--h:31%"></i><i style="--h:45%"></i><i style="--h:53%"></i><i style="--h:48%"></i><i style="--h:63%"></i><i style="--h:74%"></i><i style="--h:71%"></i><i style="--h:85%"></i><i style="--h:80%"></i><i style="--h:100%" class=on></i><i style="--h:90%"></i><i style="--h:73%"></i></div></div></div>
+<div class="tb"><div class="on"><svg viewBox="0 0 24 24"><path d="M9 4L3 6.500v13.500l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20"/></svg>Map</div><div><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg>Orders</div><div><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9.500 13v1.500M14.500 13v1.500"/></svg>Agents</div><div><svg viewBox="0 0 24 24"><path d="M4 13l2.500-8h11L20 13v6H4zM4 13h4.500l1.500 2.500h4l1.500-2.500H20"/></svg>Inbox</div></div><span class="hb"></span></div>
+<div class="bar"><b><svg viewBox="0 0 3 3" shape-rendering="crispEdges" aria-hidden="true" style="width: 24px; height: 24px; flex: none; display: block"><rect x="1" y="0" width="2" height="2" fill="#0E61FF"></rect><rect x="0" y="1" width="1" height="1" fill="#07D4ED"></rect><rect x="1" y="2" width="1" height="1" fill="#07D4ED"></rect><rect x="1" y="1" width="1" height="1" fill="#00173A"></rect></svg>Kayro HQ</b><span class="on">Live map</span><span>Systems</span><span>Orders</span><span>Finance</span><span>Agents</span><span>Inbox</span><small>Sample data</small></div>
 <div class="ttl">Live operations</div>
 <div class="q1"><p><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="#6cc05a"/><path d="M4.8 8.2l2.2 2.2 4.2-4.6" stroke="#10210c" stroke-width="1.6" fill="none"/></svg><span>Online</span></p><span class="n">6</span><p><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2L15.4 14.4H.6Z" fill="#f2994a"/><path d="M8 6v4M8 12v.4" stroke="#3a1d03" stroke-width="1.5"/></svg><span>Running slow</span></p><span class="n">1</span></div>
 <div class="q2">Agent task completion<span class="n">84<i>.6%</i> <small>target 75%</small></span><svg viewBox="0 0 300 90" preserveAspectRatio="none" fill="none"><path d="M0 62H300" stroke="#6a6b71" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/><polyline points="0,41.4 5,40.0 10,43.0 15,40.7 20,41.3 25,52.0 30,73.6 35,83.0 40,72.1 45,50.2 50,46.0 55,41.9 60,40.7 65,40.1 70,41.1 75,48.3 80,47.3 85,47.1 90,47.0 95,40.9 100,42.1 105,45.3 110,46.2 115,46.0 120,39.3 125,15.8 130,11.1 135,21.7 140,35.5 145,39.3 150,43.6 155,39.9 160,48.3 165,47.7 170,44.5 175,42.0 180,48.1 185,44.7 190,47.8 195,47.5 200,44.1 205,43.1 210,45.0 215,43.3 220,40.6 225,42.0 230,47.0 235,38.1 240,31.9 245,24.0 250,11.8 255,23.1 260,36.2 265,41.1 270,48.9 275,41.0 280,43.1 285,41.0 290,45.3 295,41.8 300,42.6" stroke="#fff" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>
 <div class="q3">Agent runs<table><tr><th><small>Agent</small></th><th><small>07:00</small></th><th><small>10:00</small></th><th><small>13:00</small></th><th><small>16:00</small></th></tr><tr><th>Audit outreach</th><td class="">On time</td><td class="">On time</td><td class="lt">+4 min</td><td class="">On time</td></tr><tr><th>Content studio</th><td class="">On time</td><td class="lt">+2 min</td><td class="">On time</td><td class="">On time</td></tr><tr><th>Invoice sync</th><td class="">On time</td><td class="">On time</td><td class="">On time</td><td class="">On time</td></tr><tr><th>Site scanner</th><td class="">On time</td><td class="">On time</td><td class="">On time</td><td class="lt">+6 min</td></tr></table></div>
 <div class="q4">Site visitors today<span class="n" id="vis">1,284</span><div class="bars"><i style="--h:26%"></i><i style="--h:36%"></i><i style="--h:31%"></i><i style="--h:45%"></i><i style="--h:53%"></i><i style="--h:48%"></i><i style="--h:63%"></i><i style="--h:74%"></i><i style="--h:71%"></i><i style="--h:85%"></i><i style="--h:80%"></i><i style="--h:100%" class=on></i><i style="--h:90%"></i><i style="--h:73%"></i></div></div>
 <div class="q5"><p><span>Dubai Marina</span><small>17:40</small></p><small>Order 1048</small><div class="n" id="pct">62%</div><div class="tr"><i></i></div></div></div>
-<div class="isl"></div></div></div>
+<div class="isl"></div><div class="glass"></div></div></div>
 <div class="hero"><div><h1 id="h1">Websites, apps and AI systems, built to run your business.</h1><p>Designed, engineered and operated in Dubai by one team that stays after launch.</p></div><div class="acts"><a class="btn pill" href="/build">Start a project</a><a class="btn pill dim" href="/audit">Free site scan</a></div><div class="clk"><b id="clk">00:00</b>in Dubai, where we work</div></div>
 <div class="side"><h2>Kayro runs on its own software.</h2><p>Orders, money, agents and traffic on one screen. We build yours around how you work.</p></div>
 </div></section>
@@ -187,7 +211,7 @@ input::placeholder{color:#a2a3a9}
 
 <script>/* sections that now have their own page; other pages still link to them */ if(location.hash==='#audit')location.replace('/audit');if(location.hash==='#build')location.replace('/build')</script>
 <script src="/assets/home/three.min.js"></script>
-<script src="/assets/home/scene.js"></script>
+<script src="/assets/home/scene.js?v=2"></script>
 <script>
 {
 const BASE = '/assets/home/'; // folder of the scene's files
@@ -196,7 +220,7 @@ const cl = (x) => Math.min(1, Math.max(0, x)), ez = (x) => x < .5 ? 4 * x * x * 
 
 // headline rises word by word
 for (const h of [$('#h1'), $('#h2e')]) h.innerHTML = h.textContent.split(' ').map((w, i) => `<span><b style="--i:${i}">${w}</b></span>`).join(' ');
-const clock = () => { $('#clk').textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(new Date()); }; clock(); setInterval(clock, 5000);
+const clock = () => { $('#clk').textContent = $('#mclk').textContent = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(new Date()); }; clock(); setInterval(clock, 5000);
 
 // menu
 const hd = $('.hd'), mb = $('.mb'), menu = (o) => { hd.classList.toggle('open', o); mb.setAttribute('aria-expanded', o); };
@@ -204,21 +228,21 @@ mb.onclick = () => menu(!hd.classList.contains('open')); $$('.hd nav a').forEach
 
 // the opening: skyline, climb to the map, pull back to the computer
 const cine = $('.cine'), st = $('.st'), world = $('.world'), scr = $('.scr'), hero = $('.hero'), side = $('.side'), hq = $('.hq'), shade = $('.cine .shade'), end = $('.end'), pin = $('.pin');
-const cards = [['.bar', 0, -80], ['.ttl', 0, -30], ['.q1', -420, 0], ['.q2', -420, 0], ['.q5', 320, 0], ['.q3', 0, 320], ['.q4', 0, 320]].map(([s, x, y]) => ({ e: $('.hq>' + s), x, y }));
-let vw = 0, vh = 0, hand = false, P = -1, Q = 0, city = null, host = '', W2 = 0, H2 = 0;
+const cards = [['.m1', 0, -70], ['.m3', 0, 420], ['.bar', 0, -80], ['.ttl', 0, -30], ['.q1', -420, 0], ['.q2', -420, 0], ['.q5', 320, 0], ['.q3', 0, 320], ['.q4', 0, 320]].map(([s, x, y]) => ({ e: $('.hq>' + s), x, y }));
+let vw = 0, vh = 0, sideEnd = 200, hand = false, P = -1, Q = 0, city = null, host = '', W2 = 0, H2 = 0;
 const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
 const dpr = () => Math.min(devicePixelRatio || 1, vw < 720 ? 2 : 1.5, Math.sqrt(3.2e6 / (vw * vh)));
-function size() { const w = st.clientWidth, h = st.clientHeight; if (w === vw && h === vh) return; vw = w; vh = h; hand = vw < vh; st.classList.toggle('handy', hand); world.classList.toggle('hand', hand); P = -1; host = ''; }
+function size() { const w = st.clientWidth, h = st.clientHeight; if (w === vw && h === vh) return; vw = w; vh = h; hand = vw < vh; st.classList.toggle('handy', hand); world.classList.toggle('hand', hand); sideEnd = side.offsetTop + side.offsetHeight; P = -1; host = ''; }
 function noCity() { city = null; for (const i of ['#pA', '#pB', '#pC']) { const g = $(i); g.src = BASE + g.dataset.src + (innerWidth < innerHeight ? '-s' : '') + '.jpg'; g.hidden = false; } }
 function place(p) { // p: 0 skyline … 1 computer on the desk
-  const t = cl(p / .15), k = ez(cl((p - .44) / .32)), s = 1 - k * (1 - (hand ? .60 : .575));
+  const t = cl(p / .15), k = ez(cl((p - .44) / .32)), S = hand ? Math.min(.76, (vh - 48 - sideEnd) / vh) : .575, s = 1 - k * (1 - S);
   hero.style.opacity = 1 - t; hero.style.transform = `translateY(${-t * 70}px)`; hero.style.visibility = t < 1 ? 'visible' : 'hidden';
   shade.style.opacity = 1 - cl((p - .05) / .2);
-  world.style.transform = hand ? `translateY(${k * vh * .145}px) scale(${s})` : `translate(${k * vw * .165}px,${-k * vh * .045}px) scale(${s})`;
-  world.style.setProperty('--k', k); scr.style.borderRadius = hand ? k * 60 + 'px' : k * 12 + 'px';
+  world.style.transform = hand ? `translateY(${k * (vh - 26 - vh * S / 2 - vh / 2)}px) scale(${s})` : `translate(${k * vw * .165}px,${-k * vh * .045}px) scale(${s})`;
+  world.style.setProperty('--k', k); scr.style.borderRadius = hand ? k * 59 + 'px' : k * 12 + 'px';
   hq.style.visibility = p > .47 ? 'visible' : 'hidden';
   cards.forEach((c, i) => { const q = out(cl((p - .48 - i * .028) / .16)); c.e.style.opacity = q; c.e.style.transform = `translate(${c.x * (1 - q)}px,${c.y * (1 - q)}px)`; });
-  const g = out(cl((p - .62) / .2)); hq.style.setProperty('--g', g); $('#vis').textContent = Math.round(1284 * g).toLocaleString('en-US'); $('#pct').textContent = Math.round(62 * g) + '%';
+  const g = out(cl((p - .62) / .2)); hq.style.setProperty('--g', g); $('#vis').textContent = Math.round(1284 * g).toLocaleString('en-US'); $('#mvis').textContent = $('#vis').textContent; $('#pct').textContent = $('#mpct').textContent = Math.round(62 * g) + '%';
   const q = out(cl((p - .70) / .12)); side.style.opacity = q; side.style.visibility = q > 0 ? 'visible' : 'hidden'; side.style.transform = `translateY(calc(-50% + ${(1 - q) * 40}px))`;
   const m = cl((p - .02) / .5); if (city) city.set(m); else $('#pB').style.opacity = cl((m - .3) / .3);
 }
@@ -232,6 +256,7 @@ function tick() {
   if (city && at !== host) { host = at; // one canvas, shown wherever it is needed
     if (!at) city.stop(); else { const b = at === 'b', box = b ? $('#slotB') : $('#slotA'); box.append(cv); city.end(b); if (b) city.set(0); else place(P); city.resize(box.clientWidth, box.clientHeight, dpr()); city.start(); } }
 }
+if (document.fonts) document.fonts.ready.then(() => { vw = 0; }); // measure again once Inter has loaded
 try { city = createCity(cv, { small: innerWidth < 720, portrait: innerWidth < innerHeight, calm, ground: BASE + (innerWidth < 720 ? 'ground-s.jpg' : 'ground.jpg'), data: BASE + 'city.json' });
   city.ready.then(() => { city.begin(); cv.classList.add('on'); }).catch(noCity);
 } catch (err) { noCity(); }

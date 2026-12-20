@@ -1,6 +1,7 @@
 /* Night-time Dubai, drawn live with three.js.
    createCity(canvas, {small}) returns {ready, set(p), pointer(x, y), resize(w, h, dpr), start(), stop()}.
    p = 0 is the skyline, p = 1 is the straight-down live map used inside Kayro HQ. */
+/* opt.site adds the builder's plot: a blueprint tower that fills with floors through grow(0…1). */
 window.createCity = function (canvas, opt) {
   THREE.ColorManagement.enabled = false;
   const T = THREE, small = !!opt.small, U = 100;
@@ -64,7 +65,8 @@ window.createCity = function (canvas, opt) {
   const A = -49 * Math.PI / 180, CA = Math.cos(A).toFixed(5), SA = Math.sin(A).toFixed(5);
   const ROT = `vec2 rot(vec2 p){ return vec2(p.x * ${CA} - p.y * ${SA}, p.x * ${SA} + p.y * ${CA}); }`;
 
-  const state = { q: 1, tex: false, city: false, t0: 0, p: 0, mx: 0, my: 0, ex: 0, ey: 0, run: false, w: 2, h: 1 };
+  const site = opt.site && (opt.portrait || small ? [6.40, -2.16] : [6.40, -2.13]);
+  const state = { grow: .1, g: 0, done: 0, dn: 0, q: 1, tex: false, city: false, t0: 0, p: 0, mx: 0, my: 0, ex: 0, ey: 0, run: false, w: 2, h: 1 };
   const overlay = []; // route, pins and labels: only on the map
 
   function buildings(d) {
@@ -75,10 +77,10 @@ window.createCity = function (canvas, opt) {
       o[i * 3] = wx(d.b[j] / 10); o[i * 3 + 1] = wz(d.b[j + 1] / 10); o[i * 3 + 2] = d.b[j + 5] / 1000;
       s[i * 3] = d.b[j + 2] / 10000; s[i * 3 + 1] = d.b[j + 4] / 10000 * 1.3; s[i * 3 + 2] = d.b[j + 3] / 10000; }
     g.setAttribute('o', new T.InstancedBufferAttribute(o, 3)); g.setAttribute('s', new T.InstancedBufferAttribute(s, 3)); g.instanceCount = n;
-    const m = new T.Mesh(g, mat({ u: { burj: { value: new T.Vector2(wx(d.lm.palm[0]), wz(d.lm.palm[1])) } }, m: { extensions: { derivatives: true } },
-      v: `${ROT} attribute vec3 o, s; uniform float rise; uniform vec2 burj; varying vec3 w, n; varying vec2 a; varying float seed, tall, top;
+    const m = new T.Mesh(g, mat({ u: { plot: { value: site ? new T.Vector3(site[0], site[1], .115) : new T.Vector3(0, 0, -1) }, burj: { value: new T.Vector2(wx(d.lm.palm[0]), wz(d.lm.palm[1])) } }, m: { extensions: { derivatives: true } },
+      v: `${ROT} attribute vec3 o, s; uniform float rise; uniform vec2 burj; uniform vec3 plot; varying vec3 w, n; varying vec2 a; varying float seed, tall, top;
         void main(){ float far = distance(o.xy, burj); float r = smoothstep(0., 1., (rise * 19. - far) / 2.6);
-          r = r < 1. ? r * (1. + .22 * sin(r * 3.1416)) : 1.;
+          r = r < 1. ? r * (1. + .22 * sin(r * 3.1416)) : 1.; float pd = distance(o.xy, plot.xy); r *= pd < plot.z ? 0. : mix(.30, 1., smoothstep(plot.z, plot.z * 3.2, pd));
           vec3 l = position * vec3(s.x, s.y * r, s.z); n = vec3(rot(normal.xz), normal.y).xzy;
           vec2 q = rot(l.xz) + o.xy; w = vec3(q.x, l.y, q.y);
           a = vec2(abs(normal.x) > .5 ? l.z : l.x, l.y) + 4.; seed = o.z; tall = smoothstep(.1,.5,s.y); top = normal.y;
@@ -182,6 +184,30 @@ window.createCity = function (canvas, opt) {
       const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: Object.assign({}, u, { c: { value: new T.Color(i % 3 ? 0xffe2b0 : 0xbcd4ff) } }), transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: V2, fragmentShader: `uniform vec3 c; uniform float map; varying vec2 q; void main(){ float y = abs(q.y - .5) * 2.; float wake = smoothstep(0., 1., q.x) * smoothstep(.22, .0, abs(y - (1. - q.x) * .9)) * .30; float hull = smoothstep(.05, .0, length((q - vec2(.965,.5)) * vec2(1., .16))); gl_FragColor = vec4(c * (wake + hull * 1.6) * (1. - map), 1.); }` }));
       m.userData = { k: i, v: .035 + (i * .37 % 1) * .05, o: (i * .618) % 1, d: i % 2 ? 1 : -1 }; state.boats.push(m); scene.add(m); } }
 
+  // the visitor's own tower: blueprint lines first, glass floors as they describe it
+  function plotTower(d) { const H = .96, o = { P: [], F: [] }, n = 20, sec = [], rr = (w, c) => { const p = []; for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) for (let i = 0; i < 4; i++) { const a = (sx > 0 ? (sz > 0 ? 0 : 1.5) : sz > 0 ? .5 : 1) * Math.PI + i / 3 * Math.PI / 2; p.push([sx * (w - c) + Math.cos(a) * c, sz * (w - c) + Math.sin(a) * c]); } return p; };
+    const sc = (t) => t < .58 ? 1 : t < .82 ? .80 : .58, poly = rr(.062, .016); for (let k = 0; k <= n; k++) { const t = k / n; sec.push([t * H, sc(t), null, t * .62]); if (t === .55 || t === .8) sec.push([t * H, t === .55 ? .80 : .58, null, t * .62]); }
+    loft(poly, sec, .37, H, o); const gu = state.gu = { value: 0 }, du = state.du = { value: 0 };
+    const m = mesh(o.P, o.F, null, `uniform float grow, done; ${WINDOWS} void main(){ float y = min(g.y / .96, 1.); if (y > grow || (g.w > 1.5 && done < .5)) discard;
+        float face = .5 + .5 * dot(n, normalize(vec3(-.75,0.,.45))); float fl = g.y / .0125, far = smoothstep(.35,1.,fwidth(fl)), band = mix(smoothstep(.22,.38,fract(fl)) * smoothstep(1.,.88,fract(fl)), .6, far);
+        float cx = g.x / .0072, pane = mix(smoothstep(.0,.14,fract(cx)) * smoothstep(1.,.86,fract(cx)), .8, smoothstep(.35,1.,fwidth(cx))); float id = h1(vec3(floor(cx / 2.), floor(fl), 7.));
+        float on = step(mix(.70,.34,done), id); vec3 c = mix(vec3(.020,.034,.070), vec3(.085,.155,.30), face * face);
+        c += mix(vec3(1.,.80,.52), vec3(.80,.90,1.), step(.62, fract(id * 17.))) * on * band * pane * (.34 + .62 * fract(id * 31.)) * (.75 + .45 * done); c += vec3(.16,.36,.85) * (1. - band) * (.05 + .16 * done) * (1. - far);
+        c += vec3(.35,.62,1.) * smoothstep(.93,1.,y) * done * .9;
+        c += vec3(.55,.85,1.) * exp(-(grow - y) * 70.) * (1. - done) * 1.1; float sw = exp(-pow((fract(time * .16) * 1.5 - .25 - y) * 8., 2.)); c += vec3(.4,.7,1.) * sw * done * .35;
+        if (g.w > 1.5) c = vec3(.5,.75,1.); gl_FragColor = vec4(haze(c, w), 1.); }`, site[0], site[1], .4, d, null); m.material.uniforms.grow = gu; m.material.uniforms.done = du;
+    const L = [], ring = (y, s, t) => poly.map(([x, z]) => [(x * Math.cos(t) - z * Math.sin(t)) * s, y, (x * Math.sin(t) + z * Math.cos(t)) * s]), add = (a, b) => L.push(...a, ...b);
+    for (let k = 0; k <= 30; k++) { const t = k / 30, q = ring(t * H, sc(t) * 1.012, t * .62); q.forEach((a, i) => add(a, q[(i + 1) % q.length])); if (k < 30) { const v = (k + 1) / 30, e = ring(v * H, sc(v) * 1.012, v * .62); for (let i = 0; i < 16; i += 4) add(q[i], e[i]); } }
+    for (const w of [.10, .115]) { const c = [[-w, -w], [w, -w], [w, w], [-w, w]]; c.forEach((a, i) => { const b = c[(i + 1) % 4]; add([a[0], .006, a[1]], [b[0], .006, b[1]]); }); }
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(L, 3));
+    const bp = state.bp = new T.LineSegments(lg, new T.ShaderMaterial({ uniforms: Object.assign({}, u, { grow: gu, done: du }), transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: 'varying float y; void main(){ y = position.y / .96; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+      fragmentShader: 'uniform float grow, done, time; varying float y; void main(){ float up = step(grow, y); float scan = exp(-pow((fract(time * .13) * 1.3 - .15 - y) * 12., 2.)); gl_FragColor = vec4(vec3(.22,.50,1.) * ((.50 + .85 * scan) * up * (1. - done) + (1. - up) * .10 + step(y, .02) * .8), 1.); }' }));
+    bp.position.set(site[0], 0, site[1]); bp.rotation.y = .4; scene.add(bp);
+    const crane = state.crane = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0,0,0, 0,.13,0, .006,0,0, .006,.13,0, -.05,.115,0, .15,.115,0, -.05,.122,0, .15,.118,0, 0,.14,0, .12,.118,0, 0,.14,0, -.05,.118,0, .105,.115,0, .105,.03,0], 3)), new T.LineBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: .75 }));
+    crane.position.set(site[0], 0, site[1]); scene.add(crane);
+    const gm = state.glows[0].material.map, glow = (c, w, h, y) => { const s = new T.Sprite(new T.SpriteMaterial({ map: gm, color: c, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); s.position.set(site[0], y, site[1]); s.scale.set(w, h, 1); scene.add(s); return s; };
+    state.sg = [glow(0x3f7dff, .9, 1.7, .50), glow(0x9fd0ff, .34, .07, 0), glow(0xffb060, .9, .22, .02)]; }
+
   function ribbon(pts, width, y) { // flat strip along a road, uv.x = distance travelled
     const P = [], Q = [], I = []; let len = 0;
     for (let i = 0; i < pts.length; i++) { const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * width / 2, nz = dx / l * width / 2;
@@ -210,6 +236,13 @@ window.createCity = function (canvas, opt) {
     line('PALM', 1, .02); line('MARINA', 0, .021);
     const disc = (x, y, r, col, o) => { const m = new T.Mesh(new T.CircleGeometry(r, 40), new T.MeshBasicMaterial({ color: col, transparent: true, depthTest: false })); m.userData.o = o; m.rotation.x = -Math.PI / 2; m.position.set(wx(x), .03, wz(y)); m.renderOrder = 6; overlay.push(m); scene.add(m); return m; };
     const por = opt.portrait || small;
+    if (por) { // crisp pins and names that always face the visitor
+      const spr = (k, w, h, cw, ch, draw, cx, cy, o) => { const v = document.createElement('canvas'); v.width = cw; v.height = ch; const g = v.getContext('2d'); draw(g, cw, ch); const t = new T.CanvasTexture(v), m = new T.Sprite(new T.SpriteMaterial({ map: t, transparent: true, depthTest: false })); m.center.set(cx, cy); m.scale.set(w * .82, h * .82, 1); m.userData.o = 1; m.position.set(wx(d.pins[k][0]), .03, wz(d.pins[k][1])); m.renderOrder = o; overlay.push(m); scene.add(m); return m; };
+      const dot = (rings) => (g, w) => { for (const [r, c] of rings) { g.fillStyle = c; g.beginPath(); g.arc(w / 2, w / 2, w / 2 * r, 0, 7); g.fill(); } };
+      const name = (k, txt, w, right) => spr(k, w, w * 84 / 520, 520, 84, (g) => { g.font = '500 46px Inter, Helvetica, Arial, sans-serif'; const tw = g.measureText(txt).width + 44, x = right ? 4 : 516 - tw; g.fillStyle = 'rgba(16,17,19,.82)'; g.beginPath(); if (g.roundRect) g.roundRect(x, 6, tw, 72, 36); else g.rect(x, 6, tw, 72); g.fill(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(txt, x + 22, 43); }, right ? -.10 : 1.10, .5, 9);
+      const c = d.pins.Downtown; state.halo = disc(c[0], c[1], 1.5, 0x2f6bff, .30);
+      spr('Downtown', 1.5, 1.5, 128, 128, dot([[1, '#fff'], [.76, '#2f6bff']]), .5, .5, 8); spr('Dubai Marina', .84, .84, 128, 128, dot([[1, '#fff'], [.42, '#17181b']]), .5, .5, 8); spr('Palm Jumeirah', .62, .62, 128, 128, dot([[1, '#fff'], [.42, '#17181b']]), .5, .5, 8);
+      name('Downtown', 'Downtown', 6.2, false); name('Dubai Marina', 'Dubai Marina', 4.6, false); name('Palm Jumeirah', 'Palm Jumeirah', 4.6, true); return; }
     for (const k of ['Dubai Marina', 'Palm Jumeirah']) { const q = d.pins[k]; disc(q[0], q[1], .30, 0xf0f0f2, 1); disc(q[0], q[1], .11, 0x1a1a1c, 1).renderOrder = 7; }
     const c = d.pins.Downtown; state.halo = disc(c[0], c[1], 1.15, 0xffffff, .16); disc(c[0], c[1], .46, 0xffffff, 1); disc(c[0], c[1], .36, 0x2f6bff, 1).renderOrder = 7;
     const label = (s, k, side, gap, dy) => { const v = document.createElement('canvas'); v.width = 640; v.height = 96; const g = v.getContext('2d'); g.font = '400 60px Inter, Helvetica, Arial, sans-serif'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 14; g.textBaseline = 'middle'; g.textAlign = side < 0 ? 'right' : 'left'; for (let i = 0; i < 3; i++) g.fillText(s, side < 0 ? 628 : 12, 48);
@@ -220,7 +253,8 @@ window.createCity = function (canvas, opt) {
 
   const V = (x, y, z) => new T.Vector3(x, y, z), ease = (x) => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, cl = (x) => Math.min(1, Math.max(0, x));
   const por = opt.portrait || small;
-  const view = { hero: por ? [V(4.9, .86, -.35), V(8.15, 1.24, -3.0)] : [V(4.95, .80, -.55), V(7.58, .60, -3.50)], map: por ? [V(4.0, 33, 4.6), V(4.0, 0, 2.5)] : [V(.7, 27, 4.6), V(.7, 0, 2.45)], end: por ? [V(-2.9, .62, 3.6), V(.2, .78, 5.16)] : [V(-2.6, .55, 3.3), V(.1, .30, 4.35)], fov: por ? [46, 36] : [36, 36] };
+  const view = { hero: por ? [V(4.9, .86, -.35), V(8.15, 1.24, -3.0)] : [V(4.95, .80, -.55), V(7.58, .60, -3.50)], map: por ? [V(-13.5, 11.4, 17.8), V(1.27, 0, 2.4)] : [V(.7, 27, 4.6), V(.7, 0, 2.45)], end: por ? [V(-2.9, .62, 3.6), V(.2, .78, 5.16)] : [V(-2.6, .55, 3.3), V(.1, .30, 4.35)], fov: por ? [46, 36] : [36, 36] };
+  if (site) view.build = por ? [V(5.0, .78, -.45), V(7.24, .66, -2.73)] : [V(5.0, .72, -.45), V(6.53, .66, -3.26)];
   const curve = (l) => new T.CatmullRomCurve3(l, false, 'centripetal');
   const fly = por ? [curve([V(-3.3, 4.9, 5.4), V(-1.2, 2.2, 2.7), V(1.35, .66, 1.75), V(3.0, .70, .95), V(4.0, .82, .22), view.hero[0]]), curve([V(-.35, .55, 2.35), V(1.0, .5, 1.6), V(2.85, .62, .72), V(5.2, .9, -1.1), V(7.0, 1.2, -2.2), view.hero[1]])]
     : [curve([V(-3.4, 2.7, 5.2), V(-1.3, 1.6, 2.6), V(1.45, .52, 1.75), V(3.0, .62, .95), V(4.0, .78, .2), view.hero[0]]), curve([V(-.8, 0, 2.2), V(1.0, .1, 1.5), V(2.75, .30, .75), V(5.0, .42, -1.0), V(6.8, .52, -2.4), view.hero[1]])];
@@ -231,7 +265,11 @@ window.createCity = function (canvas, opt) {
     const t = Math.max(0, (now - state.t0) / 1000), intro = opt.still || opt.calm ? 1 : cl(t / 9.5), i = opt.still || opt.calm ? 1 : .5 - .5 * Math.cos(Math.PI * Math.pow(intro, .82)), p = ease(cl(state.p));
     u.time.value = opt.still ? 8 : t; u.rise.value = opt.still || opt.calm ? 1 : cl((t + 1.2) / 8); u.map.value = p; u.fog.value = (state.end ? .12 : .092 + .02 * i) * (1 - p);
     state.ex += (state.mx - state.ex) * .05; state.ey += (state.my - state.ey) * .05;
-    if (state.end) { const q = state.q; out[0].getPoint(q, pos); out[1].getPoint(q, tgt); u.rise.value = 1; } else { fly[0].getPoint(i, pos); fly[1].getPoint(i, tgt); }
+    if (site) { const q = opt.still || opt.calm ? 1 : 1 - Math.pow(1 - cl(t / 3.4), 3); u.rise.value = 1; u.fog.value = .108; pos.lerpVectors(view.hero[0], view.build[0], q); tgt.lerpVectors(view.hero[1], view.build[1], q);
+      state.g += (state.grow - state.g) * (opt.still ? 1 : .055); state.dn += (state.done - state.dn) * (opt.still ? 1 : .07); pos.lerp(tmp.set(site[0], .42, site[1]), state.dn * .30);
+      state.gu.value = state.g; state.du.value = state.dn; state.crane.position.y = state.g * .96; state.crane.rotation.y = Math.sin(t * .22) * 1.1 + .6; state.crane.visible = state.dn < .3 && state.g < .97;
+      state.sg[0].material.opacity = .16 + .10 * state.g + .5 * state.dn; state.sg[1].position.y = state.g * .96; state.sg[1].material.opacity = .85 * (1 - state.dn); state.sg[2].material.opacity = .45; }
+    else if (state.end) { const q = state.q; out[0].getPoint(q, pos); out[1].getPoint(q, tgt); u.rise.value = 1; } else { fly[0].getPoint(i, pos); fly[1].getPoint(i, tgt); }
     const a = Math.sin(t * (state.end ? .16 : .11)) * (state.end ? .13 * state.q : .07) * (1 - p); tmp.copy(pos).sub(tgt).applyAxisAngle(cam.up, (state.ex * .09 + a) * (1 - p) * (state.end ? 1 : i)); pos.copy(tgt).add(tmp); pos.y += state.ey * -.12 * (1 - p) * i;
     if (p > 0) { pos.lerp(view.map[0], p); pos.y += Math.sin(p * Math.PI) * 1.6; tgt.lerp(view.map[1], p); }
     cam.fov = view.fov[0] + (view.fov[1] - view.fov[0]) * p; cam.updateProjectionMatrix(); cam.position.copy(pos); cam.lookAt(tgt);
@@ -247,10 +285,11 @@ window.createCity = function (canvas, opt) {
     const dt = now - last; last = now; slow = !opt.calm && dt > 30 && dt < 400 ? slow + 1 : Math.max(0, slow - 1); // keep it smooth on weak devices
     if (slow > 40 && state.dpr > .7) { slow = 0; api.resize(state.w, state.h, state.dpr * .8); } }
   const api = {
-    ready: fetch(opt.data).then((r) => r.json()).then((d) => { return (document.fonts ? document.fonts.load('400 60px Inter') : Promise.resolve()).catch(() => 0).then(() => d); }).then((d) => { buildings(d); towers(d); landmark(d); traffic(d); boats(); mapLayer(d); state.city = true; return texReady; }),
+    ready: fetch(opt.data).then((r) => r.json()).then((d) => { return (document.fonts ? document.fonts.load('400 60px Inter') : Promise.resolve()).catch(() => 0).then(() => d); }).then((d) => { buildings(d); towers(d); landmark(d); if (site) plotTower(d); traffic(d); boats(); mapLayer(d); state.city = true; return texReady; }),
     set(p) { state.p = p; }, pointer(x, y) { state.mx = x; state.my = y; },
     resize(w, h, dpr) { state.w = w; state.h = h; state.dpr = dpr; renderer.setPixelRatio(1); renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
     start() { if (state.run) return; state.run = true; requestAnimationFrame(loop); }, stop() { state.run = false; },
+    grow(g) { state.grow = g; }, finish(on) { state.done = on ? 1 : 0; if (on) state.grow = 1; },
     begin() { state.t0 = performance.now(); state.go = true; }, end(b) { state.end = b; }, land(q) { state.q = q; },
     draw(sec) { state.t0 = 0; frame(sec * 1000); }, view, cam
   };
