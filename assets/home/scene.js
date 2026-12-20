@@ -1,24 +1,31 @@
 /* Night-time Dubai, drawn live with three.js.
    createCity(canvas, {small}) returns {ready, set(p), pointer(x, y), resize(w, h, dpr), start(), stop()}.
    p = 0 is the skyline, p = 1 is the straight-down live map used inside Kayro HQ. */
+/* opt.scan sweeps a ring of light out from the Burj: scanned buildings turn cool, faulty ones red. scan(null) loops, scan(0…1) follows progress. */
 /* opt.site adds the builder's plot: a blueprint tower that fills with floors through grow(0…1). */
 window.createCity = function (canvas, opt) {
   THREE.ColorManagement.enabled = false;
   const T = THREE, small = !!opt.small, U = 100;
+  // ask quietly first, so browsers without 3D go straight to the still picture
+  const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) throw new Error('no 3D here');
+  const lose = probe.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.LinearSRGBColorSpace; // colours below are already display colours
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(36, 2, 0.05, 80);
-  const u = { time: { value: 0 }, rise: { value: 0 }, map: { value: 0 }, fog: { value: 0.085 }, eye: { value: cam.position } };
+  const u = { time: { value: 0 }, rise: { value: 0 }, map: { value: 0 }, fog: { value: 0.085 }, eye: { value: cam.position }, scan: { value: 0 }, sweep: { value: 0 }, sc: { value: new T.Vector2(0, 0) } };
   const wx = (x) => (x - 1400) / U, wz = (y) => (y - 980) / U;
 
   // one sky for everything: distance dissolves into the same horizon colour
   const SKY = `
-    uniform float fog, map; uniform vec3 eye;
+    uniform float fog, map, scan, sweep; uniform vec3 eye; uniform vec2 sc; float gbad = 0.;
     vec3 sky(vec3 d){ float h = .5 * (d.y + sqrt(d.y * d.y + .0035)) ;
       vec3 c = mix(vec3(.085,.140,.235), vec3(.043,.043,.047), smoothstep(0., .42, pow(h, .8)));
       float west = max(dot(normalize(d.xz + 1e-5), normalize(vec2(.86,-.51))), 0.);
-      return c + vec3(.40,.215,.085) * pow(west, 12.) * exp(-h * 13.) + vec3(.045,.022,.012) * pow(west, 2.) * exp(-h * 6.); }
-    vec3 haze(vec3 c, vec3 w){ vec3 d = w - eye; float l = length(d); float f = 1. - exp(-pow(l * fog, 3.));
+      return c + (vec3(.40,.215,.085) * pow(west, 12.) * exp(-h * 13.) + vec3(.045,.022,.012) * pow(west, 2.) * exp(-h * 6.)) * (1. - .72 * scan); }
+    vec3 scanned(vec3 c, vec3 w){ float e = sweep - distance(w.xz, sc), on = smoothstep(-.02, .05, e) * scan, l = dot(c, vec3(.36,.40,.24));
+      vec3 cool = l * vec3(.46,.82,1.42) + vec3(.002,.006,.014), bad = l * vec3(2.9,.42,.30) + vec3(.085,.008,.006); c = mix(c, mix(cool, bad, gbad), on);
+      float fr = exp(-abs(e) * 34.); return c + vec3(.30,.66,1.) * (fr * .85 + (e > 0. ? exp(-e * 3.2) * .11 : 0.)) * scan; }
+    vec3 haze(vec3 c, vec3 w){ if (scan > .001) c = scanned(c, w); vec3 d = w - eye; float l = length(d); float f = 1. - exp(-pow(l * fog, 3.));
       return mix(c, sky(vec3(d.x, d.y, d.z) / l), f * (1. - map)); }`;
   const mat = (o) => new T.ShaderMaterial(Object.assign({ uniforms: Object.assign({}, u, o.u || {}) }, o.m || {}, { vertexShader: o.v, fragmentShader: SKY + o.f }));
 
@@ -66,7 +73,8 @@ window.createCity = function (canvas, opt) {
   const ROT = `vec2 rot(vec2 p){ return vec2(p.x * ${CA} - p.y * ${SA}, p.x * ${SA} + p.y * ${CA}); }`;
 
   const site = opt.site && (opt.portrait || small ? [6.40, -2.16] : [6.40, -2.13]);
-  const state = { grow: .1, g: 0, done: 0, dn: 0, q: 1, tex: false, city: false, t0: 0, p: 0, mx: 0, my: 0, ex: 0, ey: 0, run: false, w: 2, h: 1 };
+  const FAULTS = opt.faults || [];
+  const state = { pins: [], sw: 0, sp: null, grow: .1, g: 0, done: 0, dn: 0, q: 1, tex: false, city: false, t0: 0, p: 0, mx: 0, my: 0, ex: 0, ey: 0, run: false, w: 2, h: 1 };
   const overlay = []; // route, pins and labels: only on the map
 
   function buildings(d) {
@@ -88,6 +96,7 @@ window.createCity = function (canvas, opt) {
       f: `${WINDOWS} varying vec3 w, n; varying vec2 a; varying float seed, tall, top;
         void main(){ vec3 c = top > .5 ? vec3(.040,.047,.060) + vec3(.05) * step(.93, fract(seed * 13.)) : facade(a, seed, tall, n);
           c += vec3(.20,.12,.055) * exp(-w.y * 26.) * (1. - step(.5, top)) * .8;
+          gbad = step(fract(seed * 53.17), .020);
           c = mix(c, c * .62 + .012, map * .75);
           gl_FragColor = vec4(haze(c, w), 1.); }` }));
     m.frustumCulled = false; scene.add(m);
@@ -107,7 +116,7 @@ window.createCity = function (canvas, opt) {
       for (const m of [0, 2, 1, 0, 3, 2]) { out.P.push(...q[m]); out.F.push(u[m] + 4, q[m][1], seed, q[m][1] / H); } }
     const top = ring[ring.length - 1]; for (let i = 1; i < N - 1; i++) for (const m of [top[0], top[i + 1], top[i]]) { out.P.push(...m); out.F.push(0, m[1], seed, 2); } }
   const ngon = (n, r, o) => Array.from({ length: n }, (_, i) => [Math.cos(i / n * 6.2832 + (o || 0)) * r, Math.sin(i / n * 6.2832 + (o || 0)) * r]), rect = (a, b) => [[-a, -b], [a, -b], [a, b], [-a, b]];
-  const GLASS = `${WINDOWS} void main(){ float far = length(w - eye); vec3 c = facade(g.xy * 1.15, g.z, 1., n); float face = .5 + .5 * dot(n, normalize(vec3(-.75,0.,-.45)));
+  const GLASS = `uniform float bad; ${WINDOWS} void main(){ gbad = bad; float far = length(w - eye); vec3 c = facade(g.xy * 1.15, g.z, 1., n); float face = .5 + .5 * dot(n, normalize(vec3(-.75,0.,-.45)));
       vec3 tint = mix(vec3(.45,.62,1.), vec3(1.,.82,.56), step(.5, fract(g.z * 9.1)));
       c = c * 1.15 + tint * (.035 + .06 * face); c += tint * smoothstep(.90, 1., g.w) * step(g.w, 1.5) * .55; c += tint * .5 * smoothstep(.30,.0,abs(fract(g.y / .0165) - .5)) * step(.82, fract(g.z * 5.3)) * .35;
       if (g.w > 1.5) c = tint * .30; c = mix(c, c * .6, map * .75); gl_FragColor = vec4(haze(c, w), 1.); }`;
@@ -129,7 +138,7 @@ window.createCity = function (canvas, opt) {
       else if (kind === 'eye') L(ngon(16, .026), [[0, 1, .52], [H * .9, 1, .52], [H, .8, .4]]);
       else if (kind === 'step') { L(sq, [[0, 1.2], [H * .55, 1.2], [H * .55, 1], [H * .78, 1], [H * .78, .76], [H * .93, .70], [H, .30]]); }
       else L(rect(.024, .015), [[0, 1], [H, 1]]);
-      mesh(o.P, o.F, null, GLASS, wx(px), wz(py), road + (kind === 'tri' ? i : 0), d); }); }
+      const tm = mesh(o.P, o.F, null, GLASS, wx(px), wz(py), road + (kind === 'tri' ? i : 0), d), k = opt.scan ? FAULTS.indexOf(i) : -1; tm.material.uniforms.bad = { value: k < 0 ? 0 : 1 }; if (k >= 0) state.pins[k] = new T.Vector3(wx(px), H, wz(py)); }); }
 
   function landmark(d) {
     const K = d.M, X = (k) => wx(d.lm[k][0]), Z = (k) => wz(d.lm[k][1]), bx = wx(d.burj[0]), bz = wz(d.burj[1]);
@@ -255,17 +264,24 @@ window.createCity = function (canvas, opt) {
   const por = opt.portrait || small;
   const view = { hero: por ? [V(4.9, .86, -.35), V(8.15, 1.24, -3.0)] : [V(4.95, .80, -.55), V(7.58, .60, -3.50)], map: por ? [V(-13.5, 11.4, 17.8), V(1.27, 0, 2.4)] : [V(.7, 27, 4.6), V(.7, 0, 2.45)], end: por ? [V(-2.9, .62, 3.6), V(.2, .78, 5.16)] : [V(-2.6, .55, 3.3), V(.1, .30, 4.35)], fov: por ? [46, 36] : [36, 36] };
   if (site) view.build = por ? [V(5.0, .78, -.45), V(7.24, .66, -2.73)] : [V(5.0, .72, -.45), V(6.53, .66, -3.26)];
+  const scanView = (por) => por ? [V(4.2, 1.75, .55), V(7.35, 1.02, -2.45)] : [V(4.1, 1.75, .75), V(6.50, .42, -3.14)];
+  if (opt.scan) view.scan = scanView(por);
   const curve = (l) => new T.CatmullRomCurve3(l, false, 'centripetal');
   const fly = por ? [curve([V(-3.3, 4.9, 5.4), V(-1.2, 2.2, 2.7), V(1.35, .66, 1.75), V(3.0, .70, .95), V(4.0, .82, .22), view.hero[0]]), curve([V(-.35, .55, 2.35), V(1.0, .5, 1.6), V(2.85, .62, .72), V(5.2, .9, -1.1), V(7.0, 1.2, -2.2), view.hero[1]])]
     : [curve([V(-3.4, 2.7, 5.2), V(-1.3, 1.6, 2.6), V(1.45, .52, 1.75), V(3.0, .62, .95), V(4.0, .78, .2), view.hero[0]]), curve([V(-.8, 0, 2.2), V(1.0, .1, 1.5), V(2.75, .30, .75), V(5.0, .42, -1.0), V(6.8, .52, -2.4), view.hero[1]])];
   const out = por ? [curve([V(-2.5, 4.6, 5.0), V(-3.6, 2.5, 3.2), V(-3.9, .95, 2.9), view.end[0]]), curve([V(-.5, 0, 2.4), V(-.5, .2, 3.2), V(-.2, .6, 4.5), view.end[1]])]
     : [curve([V(-3.6, 2.9, 4.6), V(-4.1, 1.5, 3.0), V(-3.7, .50, 2.6), view.end[0]]), curve([V(-.6, 0, 2.3), V(-.5, .1, 3.1), V(-.2, .28, 4.1), view.end[1]])];
+  const d0 = V(0, 0, 0); // where the scan starts: the Burj
   const pos = V(0, 0, 0), tgt = V(0, 0, 0), tmp = V(0, 0, 0);
   function frame(now) {
     const t = Math.max(0, (now - state.t0) / 1000), intro = opt.still || opt.calm ? 1 : cl(t / 9.5), i = opt.still || opt.calm ? 1 : .5 - .5 * Math.cos(Math.PI * Math.pow(intro, .82)), p = ease(cl(state.p));
     u.time.value = opt.still ? 8 : t; u.rise.value = opt.still || opt.calm ? 1 : cl((t + 1.2) / 8); u.map.value = p; u.fog.value = (state.end ? .12 : .092 + .02 * i) * (1 - p);
     state.ex += (state.mx - state.ex) * .05; state.ey += (state.my - state.ey) * .05;
-    if (site) { const q = opt.still || opt.calm ? 1 : 1 - Math.pow(1 - cl(t / 3.4), 3); u.rise.value = 1; u.fog.value = .108; pos.lerpVectors(view.hero[0], view.build[0], q); tgt.lerpVectors(view.hero[1], view.build[1], q);
+    if (opt.scan) { const q = opt.still || opt.calm ? 1 : 1 - Math.pow(1 - cl(t / 3.4), 3); u.rise.value = 1; u.fog.value = .098; pos.lerpVectors(view.hero[0], view.scan[0], q); tgt.lerpVectors(view.hero[1], view.scan[1], q); u.sc.value.set(d0.x, d0.z);
+      if (state.sp == null) { state.sw = opt.calm ? 4.4 : opt.still ? (opt.sw || 2.6) : Math.max(0, (t - 1.6) * .85) % 9.5; u.scan.value = opt.still || opt.calm ? 1 : cl((9.5 - state.sw) / 1.6) * cl((t - 1.2) / .6); }
+      else { state.sw += (.25 + state.sp * 7.6 - state.sw) * (opt.still ? 1 : .03); u.scan.value += (1 - u.scan.value) * (opt.still ? 1 : .06); }
+      u.sweep.value = state.sw; }
+    else if (site) { const q = opt.still || opt.calm ? 1 : 1 - Math.pow(1 - cl(t / 3.4), 3); u.rise.value = 1; u.fog.value = .108; pos.lerpVectors(view.hero[0], view.build[0], q); tgt.lerpVectors(view.hero[1], view.build[1], q);
       state.g += (state.grow - state.g) * (opt.still ? 1 : .055); state.dn += (state.done - state.dn) * (opt.still ? 1 : .07); pos.lerp(tmp.set(site[0], .42, site[1]), state.dn * .30);
       state.gu.value = state.g; state.du.value = state.dn; state.crane.position.y = state.g * .96; state.crane.rotation.y = Math.sin(t * .22) * 1.1 + .6; state.crane.visible = state.dn < .3 && state.g < .97;
       state.sg[0].material.opacity = .16 + .10 * state.g + .5 * state.dn; state.sg[1].position.y = state.g * .96; state.sg[1].material.opacity = .85 * (1 - state.dn); state.sg[2].material.opacity = .45; }
@@ -279,16 +295,18 @@ window.createCity = function (canvas, opt) {
     if (state.boats) for (const m of state.boats) { const b = m.userData, f = (u.time.value * b.v * .5 + b.o) % 1, s = b.d > 0 ? f : 1 - f; m.position.set(-3.0 + s * 2.6 + (b.k % 4) * .10, .006, 3.15 + (b.k * .23 % 1.0) + s * .75); m.rotation.y = b.d > 0 ? -.28 : Math.PI - .28; }
     if (state.halo) state.halo.scale.setScalar(1 + .10 * Math.sin(u.time.value * 2));
     renderer.render(scene, cam);
+    if (opt.scan && opt.onPins) opt.onPins(state.pins.map((v) => { tmp.copy(v).project(cam); return { x: (tmp.x + 1) / 2, y: (1 - tmp.y) / 2, on: u.scan.value > .5 && Math.hypot(v.x - d0.x, v.z - d0.z) < state.sw }; }));
   }
   let last = 0, slow = 0;
   function loop(now) { if (!state.run) return; requestAnimationFrame(loop); if (!state.go || (opt.calm && now - last < 250)) return; frame(now);
     const dt = now - last; last = now; slow = !opt.calm && dt > 30 && dt < 400 ? slow + 1 : Math.max(0, slow - 1); // keep it smooth on weak devices
     if (slow > 40 && state.dpr > .7) { slow = 0; api.resize(state.w, state.h, state.dpr * .8); } }
   const api = {
-    ready: fetch(opt.data).then((r) => r.json()).then((d) => { return (document.fonts ? document.fonts.load('400 60px Inter') : Promise.resolve()).catch(() => 0).then(() => d); }).then((d) => { buildings(d); towers(d); landmark(d); if (site) plotTower(d); traffic(d); boats(); mapLayer(d); state.city = true; return texReady; }),
+    ready: fetch(opt.data).then((r) => r.json()).then((d) => { return (document.fonts ? document.fonts.load('400 60px Inter') : Promise.resolve()).catch(() => 0).then(() => d); }).then((d) => { buildings(d); towers(d); landmark(d); d0.set(wx(d.burj[0]), 0, wz(d.burj[1])); if (site) plotTower(d); traffic(d); boats(); mapLayer(d); state.city = true; return texReady; }),
     set(p) { state.p = p; }, pointer(x, y) { state.mx = x; state.my = y; },
-    resize(w, h, dpr) { state.w = w; state.h = h; state.dpr = dpr; renderer.setPixelRatio(1); renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
+    resize(w, h, dpr) { state.w = w; state.h = h; state.dpr = dpr; renderer.setPixelRatio(1); renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false); cam.aspect = w / h; if (opt.scan) { view.scan = scanView(w < h); view.fov[0] = w < h ? 46 : 36; } cam.updateProjectionMatrix(); },
     start() { if (state.run) return; state.run = true; requestAnimationFrame(loop); }, stop() { state.run = false; },
+    scan(p) { if (p != null && state.sp == null) state.sw = 0; state.sp = p; },
     grow(g) { state.grow = g; }, finish(on) { state.done = on ? 1 : 0; if (on) state.grow = 1; },
     begin() { state.t0 = performance.now(); state.go = true; }, end(b) { state.end = b; }, land(q) { state.q = q; },
     draw(sec) { state.t0 = 0; frame(sec * 1000); }, view, cam

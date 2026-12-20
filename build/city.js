@@ -18,7 +18,7 @@ function still() {
 
 async function start() {
   try {
-    if (!window.createCity) { await script('/assets/home/three.min.js'); await script('/assets/home/scene.js?v=2'); }
+    if (!window.createCity) { await script('/assets/home/three.min.js'); await script('/assets/home/scene.js?v=3'); }
     const cv = document.createElement('canvas'), small = innerWidth < 720;
     city = window.createCity(cv, { site: true, small, portrait: innerWidth < innerHeight, calm, ground: `/assets/home/ground${small ? '-s' : ''}.jpg`, data: '/assets/home/city.json' });
     box.appendChild(cv);
