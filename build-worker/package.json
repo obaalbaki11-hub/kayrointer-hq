@@ -8,9 +8,14 @@
     "db:init": "wrangler d1 execute kayro_build --local --file=schema.sql",
     "dev": "node scripts/copy-site.mjs && wrangler dev --port 8798 --ip 127.0.0.1",
     "test:unit": "node --test test/*.test.mjs",
-    "test:flow": "node test/flow.mjs"
+    "test:flow": "node test/flow.mjs",
+    "test:browser": "node test/browser-flow.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0"
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@cloudflare/playwright": "^1.5.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
   }
 }
