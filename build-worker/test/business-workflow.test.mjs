@@ -132,6 +132,24 @@ test('website check GET/POST routes enforce browser and account ownership and ve
   f.db.close();
 });
 
+test('malformed object bodies on new owner workflows are rejected without server errors or writes',async()=>{
+  const f=await fixture(),publication=await f.publish();
+  await f.post(`public/${publication.id}/enquiry`,enquiry,{});
+  const id=f.db.prepare('SELECT id FROM enquiries WHERE project_id=?').get('project1').id;
+  for(const path of ['project/project1/check',`project/project1/enquiries/${id}`]) {
+    for(const value of [null,[],42,'invalid']) {
+      const response=await worker.fetch(new Request(`https://example.test/api/build/${path}`,{method:'POST',
+        headers:{origin:'https://example.test','content-type':'application/json',...f.owner},body:JSON.stringify(value)}),f.env,{waitUntil(){}});
+      assert.equal(response.status,400,`${path}: ${JSON.stringify(value)}`);
+    }
+  }
+  f.db.prepare('UPDATE projects SET plan=? WHERE id=?').run('null','project1');
+  assert.equal((await f.post('project/project1/check',{n:1})).status,400,'a null legacy plan is unsupported, not a server error');
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM enquiry_state').get().n,0);
+  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM browser_check_limits').get().n,0);
+  f.db.close();
+});
+
 test('browser execution stores a report for the exact checked version and releases its lease',async()=>{
   const f=await fixture();f.env.BROWSER={};
   const second={...document,title:'Second version'};
