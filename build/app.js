@@ -1,7 +1,7 @@
 /* Kayro Build: the builder page. Talks to the kayro-build Worker at /api/build/*.
  * Generated pages only ever run inside the sandboxed #frame (allow-scripts allow-forms, no same-origin). */
 import { newDoc, addSection, applyOp, renderPage, page as pageOf, textOf } from './doc.js?v=3';
-import { runtimeSource } from './frame.js?v=5';
+import { runtimeSource } from './frame.js?v=7';
 import { publishedUrl } from './published-url.js?v=1';
 import { consumeLoginLink } from './login-link.js?v=1';
 import { projectClaimHeaders, accountOnlyHeaders } from './account-headers.js?v=1';
@@ -249,6 +249,7 @@ function turnstile(sitekey) {
     box.innerHTML = '';
     const id = window.turnstile.render(box, {
       sitekey,
+      theme: 'dark',
       appearance: 'interaction-only',
       'before-interactive-callback': () => { box.hidden = false; },
       callback: (t) => { box.hidden = true; res(t); setTimeout(() => { try { window.turnstile.remove(id); } catch { /* gone */ } }, 0); },
@@ -534,17 +535,32 @@ function ensureFrame() {
 function showStudio() {
   ensureFrame();
   document.body.dataset.view = 'studio';
-  $('#home').hidden = true;
+  leaveHome();
   $('#studio').hidden = false;
   if (!document.body.dataset.tab) setTab('preview');
   layoutFrame();
 }
 
+/** The opening scene finishes its tower over the studio, then fades away. The studio is already working underneath. */
+let leaving = 0;
+function leaveHome() {
+  const h = $('#home');
+  if (h.hidden || leaving) return;
+  const gone = () => { leaving = 0; h.hidden = true; h.classList.remove('leaving'); window.dispatchEvent(new Event('kb:studio')); };
+  if (!S.busy || matchMedia('(prefers-reduced-motion: reduce)').matches) { gone(); return; }
+  h.classList.add('leaving');
+  window.dispatchEvent(new Event('kb:launch'));
+  leaving = setTimeout(gone, 1900);
+}
+
 function showHome() {
   resetAssistant();
+  clearTimeout(leaving); leaving = 0;
+  $('#home').classList.remove('leaving');
   document.body.dataset.view = 'home';
   $('#studio').hidden = true;
   $('#home').hidden = false;
+  window.dispatchEvent(new Event('kb:home'));
   showRecent();
 }
 
@@ -1133,7 +1149,7 @@ async function startBuild(prompt, { chip } = {}) {
   const started = performance.now();
   S.doc = newDoc({ title: 'Preview' });
   mountFrame(S.doc, { streaming: true });
-  toFrame({ t: 'skeleton', plan: { business_name: '', palette: {}, sections: [{ id: 'nav', label: 'Navigation' }, { id: 'hero', label: 'Hero' }, { id: 'a', label: 'Content' }, { id: 'footer', label: 'Footer' }] } });
+  toFrame({ t: 'skeleton', plan: { business_name: '', palette: { background: '#121214', surface: '#232428', ink: '#e4e4e6', accent: '#2f6bff' }, sections: [{ id: 'nav', label: 'Navigation' }, { id: 'hero', label: 'Hero' }, { id: 'a', label: 'Content' }] } });
 
   let planCount = 0;
   let got = 0;
