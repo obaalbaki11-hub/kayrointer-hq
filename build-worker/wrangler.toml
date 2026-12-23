@@ -30,9 +30,17 @@ database_name = "kayro_build"
 # Created 2026-12-08 on the Kayro Cloudflare account (local dev uses its own local copy).
 database_id = "ed38c68c-26ad-44e1-b3f6-35bbb0ad9708"
 
+# Isolated Chromium checks for saved website versions.
+[browser]
+binding = "BROWSER"
+
 [vars]
 # Feature flag: the builder answers only when this is "1". Omar opened it to the public on 2026-12-09.
 BUILD_ENABLED = "1"
+BROWSER_CHECKS_ENABLED = "1"
+# Requires schema.sql and a verified Resend sending domain/RESEND_KEY.
+ACCOUNTS_ENABLED = "1"
+PUBLISHING_ENABLED = "1"
 # Paid usage after the free allowance: a one-off pack and a monthly plan (Stripe Checkout, AED).
 SELF_SERVE_ENABLED = "1"
 PACK_PRICE_AED = "19"
@@ -72,7 +80,7 @@ SITE_URL = "https://kayrointer.com"
 #   STRIPE_SECRET_KEY      sk_test_... until launch
 #   STRIPE_WEBHOOK_SECRET  whsec_...
 #   STRIPE_PRICE_SELF_SERVE  price id of the AED 99/month plan (only with SELF_SERVE_ENABLED=1)
-#   RESEND_KEY             sends the lead emails; without it they are only logged
+#   RESEND_KEY             sends sign-in links and lead emails; stored only as a Worker secret
 #   ADMIN_TOKEN            lets Omar skip the visitor limits (header X-KB-Admin)
 #   KB_MOCK                "1" streams a built-in sample page instead of calling Claude (tests, demos)
 

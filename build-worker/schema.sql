@@ -179,3 +179,37 @@ CREATE INDEX IF NOT EXISTS kb_account_projects_account ON kb_account_projects(ac
 CREATE TABLE IF NOT EXISTS kb_account_wallets (
   wallet_id TEXT PRIMARY KEY, account_id TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL
 );
+
+-- Owner-approved business knowledge. Each successful save appends an immutable revision.
+CREATE TABLE IF NOT EXISTS kb_project_knowledge (
+  project_id TEXT NOT NULL,
+  revision INTEGER NOT NULL CHECK (revision > 0),
+  data TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, revision)
+);
+
+CREATE TABLE IF NOT EXISTS enquiry_state (
+  enquiry_id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('new', 'contacted', 'closed')),
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS enquiry_state_project ON enquiry_state(project_id);
+CREATE TABLE IF NOT EXISTS browser_checks (
+  project_id TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  report TEXT NOT NULL,
+  checked_at INTEGER NOT NULL,
+  PRIMARY KEY (project_id, n)
+);
+CREATE TABLE IF NOT EXISTS browser_check_locks (
+  project_id TEXT PRIMARY KEY,
+  token TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS browser_check_limits (
+  key TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+);

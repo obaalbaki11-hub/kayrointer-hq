@@ -6,8 +6,8 @@ assembles section by section in a sandboxed preview, they edit it by chat or by 
 or to join the AED 99/month self-serve plan.
 
 The existing builder runs on the `kayro-build` Cloudflare Worker. Account sign-in and website publishing
-are separately gated by `ACCOUNTS_ENABLED` and `PUBLISHING_ENABLED`; both default off until their database
-migrations and configuration have been applied.
+are separately gated by `ACCOUNTS_ENABLED` and `PUBLISHING_ENABLED`. The release configuration enables
+them after the database migrations and Resend configuration have been applied.
 
 ## Accounts and published websites
 
@@ -23,7 +23,9 @@ have access to authenticated API responses; third-party scripts there remain par
 
 Website projects can publish a selected saved version at a stable `/s/{id}` address. Edits remain drafts
 until republished. The owner's Enquiries panel shows messages sent through the published site's built-in
-contact form. The generated site runs in an isolated frame; generated scripts do not run on the published
+contact form and lets them filter or mark enquiries New, Contacted or Closed. Status updates are saved
+across sessions and reject stale changes. Form retries reuse a submission key, so a lost response does not
+create a duplicate. The generated site runs in an isolated frame; generated scripts do not run on the published
 site. Tabs, booking, checkout and other generated interactions are previews, not live functionality.
 Only website projects may be published. Review all generated business details before publishing.
 Taking a website offline disables its public page and enquiry submissions; republishing restores the
@@ -39,13 +41,48 @@ The planner selects a service and the generator follows its playbook (`src/promp
 ERPs use an app layout; **audit** requests are sent to `/audit` and build nothing. The preview can depict
 workflows and controls, but it does not establish the external services those workflows would need.
 
-For an AI-agent project the owner can open **Test assistant** in the builder. This sends questions to a
-real model through an owner-authorized route and uses the original business brief as the source for facts.
+For a website or AI-agent project the owner can open **Test assistant** in the builder. This sends questions to a
+real model through an owner-authorized route and uses saved business knowledge and the original brief for facts.
 Conversation history is limited and held in the browser's memory for that project; each completed reply
 uses one change from the normal allowance. Answers can still be wrong, so the owner should check them.
 The test has no live tools or integrations: it cannot send messages, access a calendar, confirm bookings,
 take payments or update records. It is not a customer-facing agent or a public agent execution backend.
 `KB_MOCK=1` returns an explicitly labelled mock notice, not a real AI response.
+
+## Business knowledge and website checks
+
+**Business knowledge** stores owner-approved facts, notes, pasted source text and project decisions.
+Every accepted save creates a revision; concurrent saves are rejected with a reload option and the unsaved
+form stays intact. The current revision accompanies subsequent edits, project questions, quality review,
+repair and assistant replies. Explicit saved facts take precedence over old briefs, plans and chat.
+Knowledge stays private to the project owner. It does not automatically rewrite the published website:
+ask the builder to update the draft, review it and republish. There is no public customer assistant yet.
+
+**Check website** renders the exact saved version using the same publisher, in isolated Chromium contexts
+at 1440px and 390px. It checks rendering, horizontal overflow, internal navigation, native contact-form
+validation and the form's success UI. Results are stored against that version. **Fix these issues** sends
+the recorded failures to the usual paid/free edit pipeline; changed versions require a new check.
+Model review and browser results remain separate. These checks do not certify accessibility, every
+workflow or external integrations. Coverage is bounded to four pages, 30 internal links per page and
+three visible link clicks per page. Check execution is limited to ten attempts per project per hour and
+60 across the service per hour, with one active check per project.
+
+The check browser only loads the rendered page, the exact Tailwind CDN script and Google font assets.
+Form POSTs receive an intercepted test response and **never create real enquiries**. Database persistence,
+duplicate prevention, ownership and account recovery are verified separately by integration tests.
+No Browser Run binding, a disabled flag, or a provider failure never produces a passing result.
+
+Before deployment, apply `schema.sql` to D1; it is additive and safe to repeat. Activate publishing with
+`PUBLISHING_ENABLED=1` and the `/s/*` Worker route. Activate accounts only after verifying the Resend
+sending domain and securely setting `RESEND_KEY`, with `ACCOUNTS_ENABLED=1` and the correct `EMAIL_FROM`.
+Managed browser checks use the `[browser]` binding in `wrangler.toml` and
+`BROWSER_CHECKS_ENABLED=1`. Confirm a real managed-browser check before announcing it live.
+`BROWSER_CHECKS_ENABLED=0` is the immediate kill switch. Existing published websites and stored enquiries
+continue to work when browser checks are disabled.
+
+Validation commands: `npm run test:unit`, `npm run test:browser` (local Chromium; install with
+`npx playwright install chromium`) and `npm run test:flow` against a disposable local mock Worker only.
+The flow script must never run against production: it exercises lead/email/payment/webhook paths.
 
 ## Free use and paying
 
@@ -83,7 +120,7 @@ kayrointer.com (GitHub Pages)          Cloudflare Worker "kayro-build" (this fol
 - **`src/ai.js`**: Claude calls, including strong-model structured planning and review, fast-model routing,
   generation, edits and context-aware project answers. Strong-model requests support server-side refusal
   fallback. System prompts are cached. Calls record tokens and estimated cost in `ai_calls`.
-- **`src/assistant.js`**: bounded inputs and owner-only assistant test, grounded in the original brief;
+- **`src/assistant.js`**: bounded inputs and owner-only assistant test, grounded in saved knowledge and the original brief;
   it has no external tools.
 - **`src/planning.js`, `src/quality.js`, `src/build-quality.js`**: bounded requirement plans, structural
   checks, automated review and at most one quality-repair attempt.
