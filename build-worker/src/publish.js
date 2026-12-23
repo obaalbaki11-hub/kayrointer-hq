@@ -88,7 +88,9 @@ export async function publish(request, env, p, origin) {
   if (!Number.isSafeInteger(n) || n < 1) return fail(400, 'bad_request', 'Choose a saved version to publish.');
   const v = await env.DB.prepare('SELECT doc FROM versions WHERE project_id = ? AND n = ?').bind(p.id, n).first();
   if (!v) return fail(404, 'not_found', 'No such version');
-  try { savedTheme(JSON.parse(v.doc).head || ''); } catch { return fail(400, 'unsupported_theme', THEME_GUIDANCE); }
+  let document;
+  try { document = JSON.parse(v.doc); savedTheme(document.head || ''); } catch { return fail(400, 'unsupported_theme', THEME_GUIDANCE); }
+  if (document.quality?.status === 'incomplete') return fail(409, 'incomplete', 'This draft is incomplete. Finish the missing content before publishing.');
   const now = Date.now();
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO publications (id, project_id, version_n, created_at, updated_at) VALUES (?, ?, ?, ?, ?)

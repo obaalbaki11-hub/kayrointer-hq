@@ -34,13 +34,18 @@ Unsupported expressions are rejected before an existing publication is changed.
 
 ## What it builds
 
-The planner decides which Kayro service a request is for, and the generator follows that service's playbook
-(`src/prompts.js`): **website** (sites, stores, booking pages), **app** (portals, dashboards), **ai_agent** (an
-agent console with a scripted live chat, workflows, activity and connections), **erp** (modules with working
-tables, forms, VAT invoices and a role switcher), **clipping** (a campaign proposal with clip mockups, hooks,
-posting plan and the 150k-views guarantee), **brand** (an identity board with live name and colour options)
-and **game** (a small original playable canvas game). Apps, agents and ERPs use an app layout: a sidebar
-shell and one module visible at a time. **audit** requests are sent to /audit and build nothing.
+The planner selects a service and the generator follows its playbook (`src/prompts.js`): **website**, **app**,
+**ai_agent**, **erp**, **clipping**, **brand** or **game**. These are generated previews. Apps, agents and
+ERPs use an app layout; **audit** requests are sent to `/audit` and build nothing. The preview can depict
+workflows and controls, but it does not establish the external services those workflows would need.
+
+For an AI-agent project the owner can open **Test assistant** in the builder. This sends questions to a
+real model through an owner-authorized route and uses the original business brief as the source for facts.
+Conversation history is limited and held in the browser's memory for that project; each completed reply
+uses one change from the normal allowance. Answers can still be wrong, so the owner should check them.
+The test has no live tools or integrations: it cannot send messages, access a calendar, confirm bookings,
+take payments or update records. It is not a customer-facing agent or a public agent execution backend.
+`KB_MOCK=1` returns an explicitly labelled mock notice, not a real AI response.
 
 ## Free use and paying
 
@@ -75,9 +80,13 @@ kayrointer.com (GitHub Pages)          Cloudflare Worker "kayro-build" (this fol
   updates, link and form handling, hover outline, click to select, double-click to type.
 - **`src/prompts.js`**: the system prompts (quality bar, output contract) and the JSON schemas for
   planning and edit routing.
-- **`src/ai.js`**: every Claude call. Planning and routing on `claude-haiku-5-5` with structured output;
-  pages and large edits on `claude-opus-5-5` (fast mode, server-side refusal fallback), small edits on
-  Haiku. System prompts are cached. Every call's tokens and cost go to `ai_calls`.
+- **`src/ai.js`**: Claude calls, including strong-model structured planning and review, fast-model routing,
+  generation, edits and context-aware project answers. Strong-model requests support server-side refusal
+  fallback. System prompts are cached. Calls record tokens and estimated cost in `ai_calls`.
+- **`src/assistant.js`**: bounded inputs and owner-only assistant test, grounded in the original brief;
+  it has no external tools.
+- **`src/planning.js`, `src/quality.js`, `src/build-quality.js`**: bounded requirement plans, structural
+  checks, automated review and at most one quality-repair attempt.
 - **`src/index.js`**: routes, SSE streams, versions, shares, leads, Stripe Checkout and webhook.
 - **`src/account.js`**: one-use email links, sessions and project/wallet ownership.
 - **`src/publish.js`**: published versions, trusted contact form and project-scoped enquiries.
@@ -87,18 +96,31 @@ kayrointer.com (GitHub Pages)          Cloudflare Worker "kayro-build" (this fol
 ### The generation pipeline
 1. `POST /api/build/generate` checks the pass, the limits and the spend cap, creates the project and sends
    its id and owner token at once.
-2. Haiku writes a plan (safety gate, language and direction, currency, palette, fonts, section list) in
-   about a second. The browser draws a skeleton in the plan's colours straight away.
-3. Opus writes `<!--kb:head-->` and one `<!--kb:section-->` block after another. The Worker parses the
-   stream and forwards each finished section; the browser drops it into the preview with a short fade.
-4. The finished document is saved as version 1.
+2. The strong model creates a bounded brief covering supplied facts, requirements, workflows, integration
+   boundaries, visual direction and sections. The browser shows a skeleton while the plan is made.
+3. The strong model streams `<!--kb:head-->` and `<!--kb:section-->` blocks into the preview. The worker
+   checks the result against structural requirements and, when enabled and budget permits, asks a model to
+   review the brief and result. At most one quality-repair attempt is made, with a final assessment.
+4. The saved version carries its review status. A known incomplete draft is saved without consuming the
+   preview allowance. Automated review can miss problems and is not a browser test or guarantee.
 
-Edits: Haiku routes the message (small, large, answer or refuse), then the chosen model answers with
-operation blocks that both the Worker and the browser apply with the same code. Patches that fail to match
-get one automatic repair pass. Inline text edits typed into the preview are saved without an AI call, as a
-`text` op that only allows text and inline tags.
+Edits: the fast model routes the message (small, large, answer or refuse); the chosen editor receives the
+original brief, plan, recent conversation and appropriate document context. Failed operations become issues
+for the same single bounded quality-repair attempt, when review is enabled and budget permits. Project
+questions use a context-aware answer path without changing the document, and a completed answer uses one
+change from the allowance. Inline text edits are saved without an AI call as a `text` op that only allows
+text and inline tags.
 
-## Measured on real Claude (8 Dec 2026, local, fast mode)
+The current configuration uses higher effort for planning, generation and edits, medium-effort review and
+standard speed for the strong model (`STRONG_FAST_MODE=0`). This trades response time and potentially
+higher total model usage for more detailed planning and checking. A synthetic live check took 218 seconds and about $0.81 before a capability-contract correction; a
+follow-up review/repair of that draft took 70 seconds and about $0.39. These are individual development
+runs, not latency or quality benchmarks. See [AI_QUALITY_CHECK.md](AI_QUALITY_CHECK.md).
+
+## Historical measurements (8 Dec 2026, local, old fast-mode pipeline)
+
+These numbers describe the earlier implementation, before strong-model planning, review and bounded repair.
+They are not measurements or estimates for the current pipeline.
 
 | | Time | Cost |
 |---|---|---|
@@ -107,8 +129,8 @@ get one automatic repair pass. Inline text edits typed into the preview are save
 | Small edit (route + Haiku patch) | 3–5 s | $0.0003–0.002 |
 | Large edit (route + Opus) | about 8 s for a new section | about $0.26 |
 
-A page is 25–35 KB of Tailwind HTML, about 12,000–18,000 output tokens; that, not thinking, is the cost.
-With `STRONG_FAST_MODE=0` a page costs about half and takes about 2.5 times as long.
+The old pages were 25–35 KB of Tailwind HTML, about 12,000–18,000 output tokens. The earlier comparison of
+standard and fast mode also predates the new planning and review calls; it does not predict current totals.
 
 Pages use no photos. Random placeholder photos (picsum) put a frog on a café's hero and a laptop on a
 dental portal, so the prompt now builds visuals from the product's own UI, quiet CSS art and designed tiles
@@ -141,8 +163,10 @@ With `KB_MOCK=0` and an `ANTHROPIC_API_KEY` in `.dev.vars`, it calls Claude for 
 | `PUBLISHING_ENABLED` | var | `1` enables publishing after `publication-schema.sql` and the `/s/*` route are configured. |
 | `ACCOUNT_ORIGIN` | var | Optional canonical origin used for sign-in links; otherwise `SITE_URL`. |
 | `MODEL_STRONG`, `MODEL_FAST` | var | `claude-opus-5-5`, `claude-haiku-5-5` |
-| `GEN_EFFORT`, `EDIT_EFFORT` | var | effort for the strong model (`low` by default, for speed) |
-| `STRONG_FAST_MODE` | var | `1`: fast mode on the strong model (about 2.5x faster output, 2x price) |
+| `PLAN_EFFORT`, `GEN_EFFORT`, `EDIT_EFFORT` | var | strong-model effort; configured to `high` |
+| `REVIEW_EFFORT`, `ASSISTANT_EFFORT` | var | review and assistant effort; configured to `medium` |
+| `AI_REVIEW_ENABLED` | var | `1` enables model review and a bounded quality-repair attempt when budget allows |
+| `STRONG_FAST_MODE` | var | `1` enables fast mode on the strong model; the current configuration uses standard speed (`0`) |
 | `ANON_GEN_LIMIT`, `ANON_EDIT_LIMIT` | var | 3 and 3 a day, counted per IP and per device |
 | `DAILY_SPEND_CAP_USD` | var | after this, new work pauses with a "leave your email" state |
 | `MAX_OUTPUT_CHARS` | var | hard stop for one answer (160,000) |
@@ -154,7 +178,7 @@ With `KB_MOCK=0` and an `ANTHROPIC_API_KEY` in `.dev.vars`, it calls Claude for 
 | `STRIPE_PRICE_SELF_SERVE` | secret | price id of the AED 99/month plan |
 | `RESEND_KEY` | secret | sends lead emails; without it they are only logged |
 | `ADMIN_TOKEN` | secret | header `X-KB-Admin`: skips limits, opens `/api/build/admin/summary` |
-| `KB_MOCK`, `KB_MOCK_DELAY`, `KB_DEBUG` | dev only | sample page instead of Claude; ms between streamed chunks; stream timing log |
+| `KB_MOCK`, `KB_MOCK_DELAY`, `KB_DEBUG` | dev only | sample website or agent workspace instead of Claude; ms between streamed chunks; stream timing log |
 
 ## Tests
 

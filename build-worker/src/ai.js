@@ -2,6 +2,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { PLAN_SYSTEM, PLAN_SCHEMA, ROUTE_SYSTEM, ROUTE_SCHEMA } from './prompts.js';
 import * as mock from './mock.js';
+import { normalizePlan } from './planning.js';
+import { REVIEW_SYSTEM, REVIEW_SCHEMA, reviewUser } from './quality.js';
 
 // USD per million tokens. Fast mode on the strong model costs 2x.
 const PRICES = {
@@ -50,61 +52,40 @@ function record(purpose, model, speed, msg, started) {
   };
 }
 
-/* ---------- structured calls on the fast model ---------- */
+/* ---------- structured planning, review and routing ---------- */
 
-async function structured(env, { purpose, system, schema, user, maxTokens = 2000 }) {
+async function structured(env, { purpose, system, schema, user, maxTokens = 2000, tier = 'fast', effort = 'low' }) {
   const started = Date.now();
-  const model = env.MODEL_FAST || 'claude-haiku-5-5';
+  const model = tier === 'strong' ? env.MODEL_STRONG || 'claude-opus-5-5' : env.MODEL_FAST || 'claude-haiku-5-5';
   const msg = await client(env).messages.create({
     model,
     max_tokens: maxTokens,
-    thinking: { type: 'disabled' },
-    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+    thinking: { type: effort === 'low' && tier === 'fast' ? 'disabled' : 'adaptive' },
+    output_config: { effort, format: { type: 'json_schema', schema } },
     system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: user }],
   });
   const call = record(purpose, model, 'standard', msg, started);
   if (msg.stop_reason === 'refusal') throw Object.assign(new RefusedError('declined', msg.stop_details?.category), { call });
+  if (msg.stop_reason === 'max_tokens') throw Object.assign(new Error(`${purpose}: response was incomplete`), { call });
   const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   let data;
   try { data = JSON.parse(text); } catch { throw Object.assign(new Error(`${purpose}: the model did not return JSON`), { call }); }
   return { data, call };
 }
 
-/** The plan for a new page: safety gate, language, palette, fonts, sections. */
+/** A product brief, explicit requirements, capability boundaries and visual plan. */
 export async function makePlan(env, prompt) {
-  if (isMock(env)) return { data: mock.plan(prompt), call: mock.call('plan') };
-  const out = await structured(env, { purpose: 'plan', system: PLAN_SYSTEM, schema: PLAN_SCHEMA, user: `<request>\n${prompt}\n</request>` });
-  return { ...out, data: tidyPlan(out.data) };
+  if (isMock(env)) return { data: normalizePlan(mock.plan(prompt)), call: mock.call('plan') };
+  const out = await structured(env, { purpose: 'plan', system: PLAN_SYSTEM, schema: PLAN_SCHEMA, user: `<request>\n${prompt}\n</request>`, tier: 'strong', effort: env.PLAN_EFFORT || 'high', maxTokens: 9000 });
+  return { ...out, data: normalizePlan(out.data) };
 }
 
-function tidyPlan(p) {
-  const seen = new Set();
-  const sections = [];
-  for (const s of p.sections || []) {
-    const id = String(s.id || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    sections.push({ id, label: String(s.label || id).replace(/"/g, '').slice(0, 40) });
-  }
-  const SERVICES = ['website', 'app', 'ai_agent', 'erp', 'clipping', 'brand', 'game', 'audit'];
-  const service = SERVICES.includes(p.service) ? p.service : 'website';
-  const layout = ['app', 'ai_agent', 'erp'].includes(service) ? 'app' : 'site';
-  if (!sections.length || sections[0].id !== 'nav') sections.unshift({ id: 'nav', label: layout === 'app' ? 'App shell' : 'Navigation' });
-  if (layout === 'site' && !sections.find((s) => s.id === 'footer')) sections.push({ id: 'footer', label: 'Footer' });
-  const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
-  const pal = p.palette || {};
-  return {
-    ...p,
-    service,
-    layout,
-    dir: p.dir === 'rtl' ? 'rtl' : 'ltr',
-    sections: sections.slice(0, 10),
-    palette: {
-      background: hex(pal.background, '#ffffff'), surface: hex(pal.surface, '#f4f5f7'), ink: hex(pal.ink, '#0f172a'),
-      muted: hex(pal.muted, '#475569'), accent: hex(pal.accent, '#0e61ff'), accent_ink: hex(pal.accent_ink, '#ffffff'),
-    },
-  };
+/** A bounded requirements review; this is model feedback, not a browser test. */
+export async function reviewBuild(env, context) {
+  if (isMock(env)) return { data: { requirements: [], issues: [], summary: 'Mock review; model quality was not evaluated.' }, call: mock.call('review') };
+  return structured(env, { purpose: 'review', system: REVIEW_SYSTEM, schema: REVIEW_SCHEMA,
+    user: reviewUser(context), tier: 'strong', effort: env.REVIEW_EFFORT || 'medium', maxTokens: 5000 });
 }
 
 /** Routes an edit: small (fast model), large (strong model), answer or refuse. */
@@ -143,7 +124,7 @@ export async function streamText(env, { tier, purpose, system, user, effort, max
     const c = client(env);
     const stream = strong
       ? c.beta.messages.stream({ ...base, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', ...(speed ? { speed } : {}) }, { signal })
-      : c.messages.stream({ ...base, thinking: { type: 'disabled' } }, { signal });
+      : c.messages.stream({ ...base, thinking: { type: effort && effort !== 'low' ? 'adaptive' : 'disabled' } }, { signal });
     const debug = env.KB_DEBUG === '1' ? (s) => console.log(`[stream ${purpose}] +${((Date.now() - started) / 1000).toFixed(1)}s ${s} (text ${text.length})`) : null;
     try {
       for await (const ev of stream) {

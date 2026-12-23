@@ -11,15 +11,22 @@ export function plan(prompt) {
     return { ...PLAN, allowed: false, refusal: 'I can’t build a page that imitates another company’s login or payment screens, but I can build a sign-in page for your own brand.' };
   }
   if (/\baudit\b|review my (site|website|store)/i.test(prompt)) return { ...PLAN, service: 'audit', layout: 'site' };
+  if (isAgentRequest(prompt)) return { ...AGENT_PLAN, language: ar ? 'ar' : 'en', dir: ar ? 'rtl' : 'ltr' };
   return { ...PLAN, language: ar ? 'ar' : 'en', dir: ar ? 'rtl' : 'ltr' };
+}
+
+function isAgentRequest(text) {
+  return /\b(?:assistant|agent|chatbot|ai[ -]?agent|whatsapp bot)\b/i.test(text || '');
 }
 
 export function route(user) {
   const m = /<message>\n([\s\S]*?)\n<\/message>/.exec(user);
   const text = (m ? m[1] : '').toLowerCase();
-  if (/\?$/.test(text.trim()) || /how much|price of kayro/.test(text)) return { route: 'answer', targets: [], label: '', reply: 'Kayro can build the real version of this from AED 999. Press “Make this real” to start.' };
-  if (/pricing|section|darker|redesign/.test(text)) return { route: 'large', targets: ['hero'], label: 'Large mock edit', reply: '' };
-  return { route: 'small', targets: ['hero'], label: 'Shorter headline', reply: '' };
+  const scope = /\b(?:every page|all pages|site[ -]?wide|whole site|entire site|throughout)\b/i.test(text) ? 'project' : /selected element:/i.test(user) ? 'selection' : 'page';
+  const edit = /\b(?:add|apply|change|make|remove|replace|update|rewrite|shorten|redesign|move|translate|create|delete|edit|reword|restyle|improve|adjust|tweak|set)\b/i.test(text);
+  if (!edit && (/\?$/.test(text.trim()) || /how much|price of kayro/.test(text))) return { route: 'answer', scope, targets: [], label: '', reply: '' };
+  if (/pricing|section|darker|redesign|all pages|every page|site[ -]?wide/.test(text)) return { route: 'large', scope, targets: ['hero'], label: 'Large mock edit', reply: '' };
+  return { route: 'small', scope, targets: ['hero'], label: 'Shorter headline', reply: '' };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,9 +34,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Streams canned output in small chunks, like a model would. */
 export async function stream(env, { purpose, user, onText, signal }) {
   let out;
-  if (purpose === 'generate') out = PAGE;
+  if (purpose === 'quality-repair') out = '';
+  else if (purpose === 'assistant') out = 'This is mock mode. Connect the AI service to test live answers.';
+  else if (purpose === 'generate') out = /"service"\s*:\s*"ai_agent"/.test(user) || isAgentRequest((/<request>\s*([\s\S]*?)\s*<\/request>/.exec(user) || [])[1]) ? AGENT_PAGE : PAGE;
   else if (/<message>|<request>/.test(user) && /pricing section/i.test(user)) out = ADD_PRICING;
   else if (purpose === 'repair') out = `<!--kb:say-->Fixed.<!--/kb:say-->`;
+  else if (/Support assistant workspace/.test(user)) out = AGENT_SHORTER_HEADLINE;
   else out = SHORTER_HEADLINE;
   const delay = Number(env.KB_MOCK_DELAY ?? 18);
   for (let i = 0; i < out.length; i += 240) {
@@ -65,6 +75,59 @@ const PLAN = {
   ],
   style_notes: 'Workshop-clean: white space, steel greys and one burnt-orange accent. Show the booking flow itself as the hero visual instead of car photos.',
 };
+
+const AGENT_PLAN = {
+  ...PLAN,
+  service: 'ai_agent', layout: 'app', business_name: 'Support assistant workspace', kind: 'customer_support',
+  summary: 'A workspace for planning a business support assistant and testing its answers.',
+  palette: { background: '#f6f8fc', surface: '#ffffff', ink: '#15223b', muted: '#53627a', accent: '#315efb', accent_ink: '#ffffff' },
+  brief: {
+    goal: 'Help a business explore an assistant grounded in its supplied information.',
+    audience: 'Business owner', provided_facts: [], assumptions: [], integrations: [], open_questions: [],
+    requirements: [{ id: 'assistant-test', description: 'Test real answers in the builder.', section_ids: ['hero'], acceptance: 'The preview directs the owner to the Test assistant control.' }],
+    workflows: [{ name: 'Answer questions', steps: ['Use the supplied business information', 'Explain when details are unavailable'], implementation: 'assistant' }],
+  },
+  sections: [
+    { id: 'nav', label: 'Workspace navigation' },
+    { id: 'hero', label: 'Assistant overview' },
+    { id: 'inbox', label: 'Conversation preview' },
+    { id: 'knowledge', label: 'Business information' },
+    { id: 'workflows', label: 'Workflows' },
+    { id: 'handoff', label: 'Connections and handoff' },
+  ],
+  style_notes: 'A calm, legible support workspace. The test assistant lives in the builder, outside this preview.',
+};
+
+const AGENT_SHORTER_HEADLINE = `<!--kb:op patch id="hero"-->
+${'<'.repeat(7)} FIND
+Support that knows your business.
+${'='.repeat(7)}
+Support for your business.
+${'>'.repeat(7)} REPLACE
+<!--/kb:op-->
+<!--kb:say-->I shortened the overview headline.<!--/kb:say-->`;
+
+const AGENT_PAGE = `<!--kb:meta {"title":"Support assistant workspace","lang":"en","dir":"ltr"}-->
+<!--kb:head--><style>body{margin:0;background:#f6f8fc;color:#15223b;font-family:Inter,system-ui,sans-serif}.kb-agent-wrap{max-width:1100px;margin:auto;padding:28px 24px}.kb-agent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}.kb-agent-card{background:#fff;border:1px solid #e3e8f1;border-radius:16px;padding:22px}.kb-agent-muted{color:#53627a;line-height:1.6}</style><!--/kb:head-->
+<!--kb:section id="nav" label="Workspace navigation"-->
+<header style="background:#fff;border-bottom:1px solid #e3e8f1"><div class="kb-agent-wrap" style="display:flex;justify-content:space-between;align-items:center;padding-top:18px;padding-bottom:18px"><strong>◈ Support workspace</strong><span class="kb-agent-muted">Assistant overview · Preview</span></div></header>
+<!--/kb:section-->
+<!--kb:section id="hero" label="Assistant overview"-->
+<section class="kb-agent-wrap"><div class="kb-agent-grid" style="align-items:center"><div><p style="color:#315efb;font-weight:700;font-size:13px;letter-spacing:.08em">YOUR ASSISTANT</p><h1 style="font-size:clamp(32px,5vw,52px);line-height:1.08;margin:14px 0">Support that knows your business.</h1><p class="kb-agent-muted">Give customers clear answers based on the business information you provide. Use <strong>Test assistant</strong> in the builder toolbar to try a real conversation.</p></div><div class="kb-agent-card"><span style="color:#315efb;font-size:13px;font-weight:700">READY TO EXPLORE</span><h2>Start with a question</h2><p class="kb-agent-muted">Try asking about the details in your brief. The assistant will say when information is missing.</p><p class="kb-agent-muted" style="font-size:13px">The workspace is a preview; the builder's test panel runs the assistant.</p></div></div></section>
+<!--/kb:section-->
+<!--kb:section id="inbox" label="Conversation preview"-->
+<section class="kb-agent-wrap"><div class="kb-agent-card"><h2>Conversation</h2><p class="kb-agent-muted">Your live test is available in the builder toolbar. This preview does not send messages or connect to customers.</p></div></section>
+<!--/kb:section-->
+<!--kb:section id="knowledge" label="Business information"-->
+<section class="kb-agent-wrap"><h2>Information your assistant can use</h2><div class="kb-agent-grid"><div class="kb-agent-card"><strong>Business details</strong><p class="kb-agent-muted">Describe your services, location and hours in your brief.</p></div><div class="kb-agent-card"><strong>Answers and boundaries</strong><p class="kb-agent-muted">Add the facts and policies you want it to explain.</p></div></div></section>
+<!--/kb:section-->
+<!--kb:section id="workflows" label="Workflows"-->
+<section class="kb-agent-wrap"><div class="kb-agent-card"><h2>How it can help</h2><p class="kb-agent-muted">Answer questions from supplied information and explain when a person should follow up.</p></div></section>
+<!--/kb:section-->
+<!--kb:section id="handoff" label="Connections and handoff"-->
+<section class="kb-agent-wrap"><div class="kb-agent-card"><h2>Connections come next</h2><p class="kb-agent-muted">Sending messages, accessing calendars and making bookings require separate connections. They are not active in this preview.</p></div></section>
+<!--/kb:section-->
+<!--kb:say-->I created an assistant workspace preview. Use Test assistant in the builder toolbar to try it.<!--/kb:say-->`;
 
 const SHORTER_HEADLINE = `<!--kb:op patch id="hero"-->
 <<<<<<< FIND

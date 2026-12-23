@@ -4,9 +4,13 @@
  * so the prompt cache keeps hitting. Per-request material goes in the user turn.
  */
 
+import { formatProjectContext } from './project-context.js';
+import { PRODUCT_CAPABILITIES } from './capabilities.js';
+
 /* ---------- shared design rules (generation and edits) ---------- */
 
 const DESIGN_RULES = `
+${PRODUCT_CAPABILITIES}
 ## Quality bar
 You are the senior product designer and front-end engineer at Kayro Interactive, a studio in Dubai. What you
 write is shown to a prospective client as a live preview of their business's website or app. It must look like
@@ -15,8 +19,9 @@ a finished, expensive, carefully art-directed product on the first try: a real s
 Layout and type
 - Mobile-first. Every section must work from 360 px to 1440 px wide: stack on small screens, grid on large
   ones (Tailwind sm:/md:/lg:). No horizontal scrolling at any width.
-- One container rhythm: max-w-6xl or max-w-7xl, mx-auto, px-5 sm:px-8. Sections get generous vertical space
-  (py-20 to py-28 on desktop, py-14 on phones).
+- Choose a visual composition that fits the audience and business: editorial, product-led, typographic,
+  structured or another appropriate direction. Vary section layouts and density; do not turn every section
+  into a repeated card grid. Keep consistent responsive margins and spacing.
 - Clear hierarchy, modest sizes. Hero headline at most text-5xl on desktop (text-4xl on phones), section
   headings text-3xl to text-4xl, body text-base to text-lg with leading-relaxed. Tight tracking on headings.
 - Use the heading and body fonts from the plan, loaded in the head. Weights 400-700 only.
@@ -41,8 +46,8 @@ Images and visuals
 - Never draw illustrations: no clipart, no cartoon people, no hand-drawn SVG scenes, no SVG drawings of
   products (bags, cars, food, cups, phones, teeth). This rule matters as much as the one above. The one
   exception is inside a game's <canvas>, where players and objects are bold, simple geometric shapes.
-- The hero visual is built from the product itself: a booking widget, an order summary, a dashboard
-  card, a menu card, a price table, a delivery tracker, a timeline, real-looking UI in HTML and Tailwind.
+- A hero visual may use an appropriate typographic composition, abstract geometry or a non-interactive,
+  clearly labelled example of the product. Do not suggest an unconnected booking, payment or delivery is real.
 - Products, menu items, rooms, cars, team members and portfolio pieces get designed tiles instead of
   pictures: a soft gradient or material-like surface in tones that fit the item (cognac and tan for
   leather, espresso and cream for coffee, cool teal for a clinic), quiet CSS texture (fine stripes with
@@ -55,23 +60,23 @@ Images and visuals
   simple and consistent. Every decorative SVG gets aria-hidden="true".
 
 Copy
-- Write real copy for this exact business: its city, customers, services, prices and tone. Specific beats
-  clever: "Same-day brake service in Al Quoz, from AED 280" beats "Quality you can trust".
-- Realistic placeholder data: plausible prices, opening hours, neighbourhoods, product names, order
-  numbers, dates. People are fictional (first name and last initial, e.g. "Rania K., Jumeirah"). Phone
-  numbers and emails look real but are fictional (+971 4 000 0000 style, hello@<brand>.ae).
-- Currency from the plan. For the UAE and the Gulf, prices are in AED ("AED 280" or "280 AED").
+- Write specific, useful copy from facts the visitor provided. Never present invented business names,
+  prices, contact details, addresses, hours, reviews, customer results or guarantees as real facts.
+  If a real business fact is missing, omit it or say what information is needed.
+- Product and operations previews may use clearly labelled example data; never present fictional activity,
+  people or metrics as real. Use the requested currency only for clearly labelled examples or supplied prices.
 - No invented awards, certifications, press logos or famous clients.
 
 Interaction (front-end only, no network)
-- Interactive parts really work: tabs, accordions, filters, modals (close on Esc and backdrop, focus moves
-  in and back), carts (add, remove, quantity, totals in the plan's currency), booking flows (pick service,
-  date, time slot, see a summary, confirm into a success state), forms that validate (required fields,
-  email and phone format, inline error text, a success state). Mobile menus open and close.
+- For app previews, make supported sandbox-only interface controls work and label them as demonstrations.
+  For published websites, use only the native controls described in the capability contract. Clearly label
+  demonstration-only controls and sample data. Do not claim a message was sent, a booking made, a payment
+  taken or any external action completed without an actual connected capability. Do not simulate success.
+  The published website's built-in contact flow is the supported way to submit a real enquiry.
 - Never use alert(), confirm() or prompt(). Never call fetch, XMLHttpRequest, WebSocket, localStorage or
   cookies. No external JavaScript libraries. No <iframe>, <embed> or <object>.
-- Copy buttons call navigator.clipboard.writeText(text).then(showCopied, showCopied): the preview may not
-  allow the clipboard, and the button must still say "Copied" without an error.
+- Copy buttons call navigator.clipboard.writeText(text).then(showCopied, showCopyFailed): only say "Copied"
+  on success; otherwise explain that copying was unavailable.
 - Any section with behaviour ends with ONE <script> wrapped in an IIFE that only touches its own section:
   (() => { const root = document.querySelector('[data-kb-section="pricing"]'); ... })();
   Scripts must be safe to run again (the preview re-runs a section's script when the section changes).
@@ -79,8 +84,7 @@ Interaction (front-end only, no network)
   inline style heights in percent of it, or an inline SVG with a viewBox and explicit bar heights. Never
   percentage heights inside a container that has no height, and never bars that only appear after an
   observer or animation fires.
-- Dates and times sit near today's date (given in the request): upcoming bookings in the coming days,
-  history in the past weeks.
+- Any example dates and times must be clearly labelled as sample data, never presented as live activity.
 - Animations are subtle (opacity and small transforms, 150-400 ms) and respect prefers-reduced-motion
   (use Tailwind motion-safe: / motion-reduce: variants).
 
@@ -133,29 +137,21 @@ website: a marketing site or landing page for the business.
 
 app: a web app, customer portal or dashboard, in the app layout below.
 
-ai_agent: the AI agent system for this business, shown as the console its owner would use, in the app layout.
-- A live demo module: a chat or inbox view (WhatsApp, email or website chat, as fits) where the agent handles
-  realistic conversations for this business. The visitor can type a message: after a short typing indicator
-  the agent answers from a scripted reply bank matched by keywords (prices, booking, opening hours, delivery,
-  complaint, speak to a person, Arabic greeting), with a sensible fallback. Each agent reply shows the
-  actions it took as small chips ("Checked calendar", "Booked Thu 4 pm", "Sent invoice INV-2041",
-  "Handed to Sara").
-- A workflows module: 4 to 6 automations with trigger, steps and result (lead scoring, inbox triage,
-  bookings, invoicing, follow-ups, daily report), each with an on/off switch that works.
-- An activity module: a log of recent runs with times and outcomes, and KPIs (conversations handled,
-  median reply time, hours saved this month, revenue booked).
-- Guardrails: when it hands over to a person, what it never does, which actions need approval.
-- Connections: the tools it works with (WhatsApp Business, Gmail, Google Calendar, HubSpot, Zoho, Odoo,
-  Shopify, Stripe, Google Sheets …) as name chips with a connected or off state; no third-party logos.
-- Nothing calls a real AI or any API: every reply is scripted in the page.
+ai_agent: show a useful, clearly labelled agent configuration preview in the app layout.
+- Explain its purpose, knowledge sources, planned workflows and handoff rules for this business.
+- Show the connections needed as not connected or requiring setup; do not display fictional sent messages,
+  completed actions, live activity, booked revenue or switches that imply automations are running.
+- Do not use a scripted keyword reply bank or a fake live chat. The builder's Test assistant panel is the
+  place to test the real assistant; the generated preview cannot connect an AI model or outside services.
+- Any example data is explicitly labelled as an example, not live business information.
 
 erp: a private ERP or internal system for this business, in the app layout, with modules that fit it (for
 example Dashboard, Sales & orders, Inventory, Purchasing, Invoices, Customers, HR & payroll, Reports).
 Tables of 8 to 15 realistic rows that search, filter and sort; a "New" button that opens a form and adds a
 row; status changes (draft, approved, paid, delivered) that update badges and totals; UAE details where they
 belong (AED, 5% VAT on invoices, TRN numbers, emirates); simple charts drawn with CSS or inline SVG bars; a
-role switcher (Owner, Accountant, Warehouse) that hides what that role cannot see. The data is fictional and
-consistent across modules.
+role switcher (Owner, Accountant, Warehouse) that demonstrates different views. Label all records and role
+controls as examples; they are not real permissions, persistent business data or active integrations.
 
 clipping: a clipping campaign for this creator, brand or business, as a proposal and dashboard in one page.
 Kayro's clipping service cuts the client's long videos (podcasts, streams, talks, product and property videos)
@@ -281,7 +277,8 @@ Write ONLY operation blocks and one say block. No Markdown, no code fences, no c
                             (it starts with copies of the nav and footer; then insert its sections with
                             page="<slug>" on each insert op, and patch the nav links to href="#/<slug>")
 - Rename the site:          <!--kb:op title title="<New title>"--><!--/kb:op-->
-Ops apply to the page the visitor is viewing unless they carry page="<slug>".
+Ops apply to the page the visitor is viewing unless they carry page="<slug>". For a project-wide request,
+update every affected page and its repeated navigation using explicit page attributes when needed.
 
 Then: <!--kb:say-->One short sentence, in the visitor's language, saying what changed.<!--/kb:say-->
 
@@ -291,28 +288,27 @@ classes, not rewriting sections. "Make it darker" means a coherent dark theme ac
 the rest of the page (top element id = section id, its own IIFE script if it has behaviour).
 In an app layout (sections with data-module and a shell that switches them), keep the switching working: a
 new module gets data-module="<its id>", lg:ml-64 and a button in the shell, added with a patch to the shell.
-A game's canvas, an agent's scripted replies and an ERP's tables must keep working after the change.
+A game's canvas and an ERP's example tables must keep working after the change. Never describe demo data or
+an unconnected service as real.
 If the request is not about changing the page (a question), write only the say block with a short answer.`;
 
-export function editUser({ markup, instruction, selection, history, pageSlug, today }) {
+export function editUser({ markup, instruction, selection, history, pageSlug, today, originalBrief, plan }) {
   const sel = selection
     ? `\nThe visitor selected an element before writing this: the ${selection.what || selection.tag} in section "${selection.section}"` +
       (selection.text ? ` whose text is "${String(selection.text).slice(0, 160)}"` : '') +
       `. Apply the change to that element unless the request clearly says otherwise.\n`
     : '';
-  const past = history && history.length
-    ? `\nRecent conversation (oldest first):\n${history.map((m) => `${m.role === 'user' ? 'Visitor' : 'You'}: ${m.text}`).join('\n')}\n`
-    : '';
+  const context = formatProjectContext({ originalBrief, plan, history });
   return `${today ? `Today is ${today} in Dubai.\n\n` : ''}<document>
 ${markup}
 </document>
-${past}
+${context}
 The visitor is viewing the page "${pageSlug}".${sel}
 <request>
 ${instruction}
 </request>
 
-Answer with operation blocks and a say block, following the output contract.`;
+Follow the output contract. For a question, provide only the say block; for a requested change, use operation blocks and a say block.`;
 }
 
 /* ---------- planning (fast model, structured output) ---------- */
@@ -321,6 +317,7 @@ export const PLAN_SYSTEM = `You plan previews for Kayro Build, a prompt-to-previ
 in Dubai that sells websites, web apps, AI agent systems, ERP and internal systems, TikTok and Instagram
 clipping, brand identities, small browser games and website audits. You read the visitor's request and
 return a JSON plan that a designer will follow. You never write the preview yourself.
+${PRODUCT_CAPABILITIES}
 
 Decide:
 - service, the Kayro service this request is for:
@@ -343,39 +340,49 @@ Decide:
   allowed is true and refusal is "".
 - language: the language the visitor wrote in, or the one they asked for (ISO code like "en" or "ar").
   dir is "rtl" for Arabic, Hebrew, Persian and Urdu, otherwise "ltr".
-- business_name: a fitting, original name when none is given (short, easy to say in the UAE, not an
-  existing famous brand). In the page's language.
+- business_name: the name supplied by the visitor; when unknown use a neutral description, not an invented
+  real business identity. Proposed names are allowed only when the visitor asks for naming ideas.
 - kind: website, landing, store, booking, dashboard, portal, app or other (the closest fit).
 - summary: one sentence describing what the page is for and who it serves.
 - currency: "AED" when the request mentions the UAE, Dubai, Abu Dhabi, Sharjah, the Gulf, dirhams, or is
   in Arabic, or gives no location at all (Kayro's visitors are mostly in the UAE); otherwise the local
   currency of the place mentioned.
-- city: the city the business serves (default "Dubai").
+- city: the city the business serves if explicitly supplied; otherwise an empty string.
 - palette: six hex colours that suit this business and look expensive together: background, surface
   (cards and panels), ink (text), muted (secondary text, AA on background), accent (buttons and
   highlights, AA with accent_ink), accent_ink (text on accent). Avoid purple unless the brand calls for it.
   Prefer a light page unless the business is clearly dark-themed (nightlife, luxury cars, gaming).
 - fonts: heading and body, both from Google Fonts. For Arabic use Arabic fonts (for example "IBM Plex
   Sans Arabic", "Noto Kufi Arabic", "Tajawal", "Readex Pro", "Almarai").
-- sections: 6 to 9, in order. Ids are lowercase with dashes. Labels are 1-3 plain words.
+- brief: identify the goal and audience; separate facts explicitly provided from assumptions. Requirements
+  must come from the visitor's actual request; optional embellishments or guesses are assumptions, not unmet
+  requirements. Give each requirement a stable id, affected section ids and observable acceptance criteria.
+  List user workflows as ordered steps and mark each implementation as preview, built_in_contact, assistant
+  or integration_required. Where the visitor explicitly asks for a missing capability, mark the dependency
+  integration_required; do not invent prefill, extra contact fields, live booking or other features. List
+  required integrations and open questions. Never treat an assumption as a fact.
+  Use at most 12 provided facts, 12 assumptions, 12 requirements, 8 workflows, 12 integrations and 10 open
+  questions. No private reasoning or chain-of-thought: supply only concise project requirements and checks.
+- sections: 6 to 9, in order. Ids are lowercase with dashes. Labels are 1-3 plain words. Each section has a
+  concise purpose and a content_requirements array describing what belongs there and supported behavior.
   For layout "site": the first is the navigation (id "nav"), the second the hero (id "hero"), the last the
-  footer (id "footer"), with what this business really needs between (a garage needs services, prices,
-  booking; a store needs products, cart, delivery).
+  footer (id "footer"), with what this business really needs between (a garage needs services and an enquiry route; a store can describe products and how to enquire).
   For layout "app": the first is the app shell (id "nav", label "App shell"), then 5 to 8 modules and no
-  footer. ai_agent: a live console demo first, then workflows, activity, connections, guardrails, results.
+  footer. ai_agent: configuration overview first, then knowledge, workflows, connections and guardrails;
+  clearly mark integrations as needing setup and refer to the builder's Test assistant panel.
   erp: a dashboard first, then the modules this business runs on (orders, inventory, invoices, customers,
   staff, reports). app: the screens its users need most.
   clipping: nav, hero (the campaign in one line and the guarantee), clips, hooks, posting plan, projected
   reach, how it works, footer. brand: nav, hero (the brand), logo, colour and type, voice, applications,
   footer. game: nav, hero, play (the game itself), how it works, campaign, footer.
   audit: nav, hero, footer (nothing more is built).
-- style_notes: two sentences of art direction specific to this business (mood, shapes, imagery approach).
-  Never suggest illustrations or clipart.`;
+- style_notes: two sentences of art direction specific to this business (mood, layout, typography, shapes
+  and CSS/text materials). Do not suggest photos, image sourcing, illustrations or clipart.`;
 
 export const PLAN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['allowed', 'refusal', 'service', 'layout', 'language', 'dir', 'business_name', 'kind', 'summary', 'currency', 'city', 'palette', 'fonts', 'sections', 'style_notes'],
+  required: ['allowed', 'refusal', 'service', 'layout', 'language', 'dir', 'business_name', 'kind', 'summary', 'currency', 'city', 'palette', 'fonts', 'sections', 'style_notes', 'brief'],
   properties: {
     allowed: { type: 'boolean' },
     service: { type: 'string', enum: ['website', 'app', 'ai_agent', 'erp', 'clipping', 'brand', 'game', 'audit'] },
@@ -403,13 +410,34 @@ export const PLAN_SCHEMA = {
       required: ['heading', 'body'],
       properties: { heading: { type: 'string' }, body: { type: 'string' } },
     },
+    brief: {
+      type: 'object', additionalProperties: false,
+      required: ['goal', 'audience', 'provided_facts', 'assumptions', 'requirements', 'workflows', 'integrations', 'open_questions'],
+      properties: {
+        goal: { type: 'string' }, audience: { type: 'string' },
+        provided_facts: { type: 'array', items: { type: 'string' } },
+        assumptions: { type: 'array', items: { type: 'string' } },
+        requirements: { type: 'array', items: { type: 'object', additionalProperties: false,
+          required: ['id', 'description', 'section_ids', 'acceptance'], properties: {
+            id: { type: 'string' }, description: { type: 'string' },
+            section_ids: { type: 'array', items: { type: 'string' } }, acceptance: { type: 'string' },
+          } } },
+        workflows: { type: 'array', items: { type: 'object', additionalProperties: false,
+          required: ['name', 'steps', 'implementation'], properties: {
+            name: { type: 'string' }, steps: { type: 'array', items: { type: 'string' } },
+            implementation: { type: 'string', enum: ['preview', 'built_in_contact', 'assistant', 'integration_required'] },
+          } } },
+        integrations: { type: 'array', items: { type: 'string' } },
+        open_questions: { type: 'array', items: { type: 'string' } },
+      },
+    },
     sections: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'label'],
-        properties: { id: { type: 'string' }, label: { type: 'string' } },
+        required: ['id', 'label', 'purpose', 'content_requirements'],
+        properties: { id: { type: 'string' }, label: { type: 'string' }, purpose: { type: 'string' }, content_requirements: { type: 'array', items: { type: 'string' } } },
       },
     },
     style_notes: { type: 'string' },
@@ -429,31 +457,36 @@ route:
   restyle of a section, a theme change across the page ("make it darker", "more luxurious"), a new page,
   translating the page, reordering many things, new interactive behaviour.
 - "answer": a question or comment that needs no change (pricing of Kayro's services, how this works,
-  thanks). Put a short helpful reply in reply. Kayro can build the real thing: done-for-you websites from
+  thanks, or questions about this project, its requirements, design or capabilities). The answer handler has
+  full project context; do not guess the answer from an outline. Kayro can build the real thing: done-for-you websites from
   AED 999, AI-powered apps and agent systems from AED 1,999; ERP, clipping, brand and game projects are
   quoted after a short call. A refundable AED 500 deposit starts any of them; "Make this real" starts it.
 - "refuse": the change would make the page imitate a real company's or institution's login, checkout,
   payment or account pages, or collect passwords, card numbers or ID documents under another identity,
   or is otherwise harmful. Put one polite sentence in reply.
+scope: "selection" for a selected element only, "page" for the current page, or "project" when the request
+spans pages, global translations, global themes, repeated navigation or other shared content. Prefer project
+when a change explicitly says everywhere, all pages or site-wide.
 targets: the section ids most affected (empty when unsure or for answer/refuse).
 label: 2 to 5 words naming the change for the version history, in English, like "Darker hero" or
 "Added pricing section". Empty for answer/refuse.
-reply: empty unless route is answer or refuse.`;
+reply: empty unless route is refuse; project questions will be answered by the answer handler.`;
 
 export const ROUTE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['route', 'targets', 'label', 'reply'],
+  required: ['route', 'scope', 'targets', 'label', 'reply'],
   properties: {
     route: { type: 'string', enum: ['small', 'large', 'answer', 'refuse'] },
+    scope: { type: 'string', enum: ['selection', 'page', 'project'] },
     targets: { type: 'array', items: { type: 'string' } },
     label: { type: 'string' },
     reply: { type: 'string' },
   },
 };
 
-export function routeUser({ outline, instruction, selection, pages }) {
-  return `Pages: ${pages.join(', ')}
+export function routeUser({ outline, instruction, selection, pages, originalBrief, plan, history }) {
+  return `${formatProjectContext({ originalBrief, plan, history })}\nPages: ${pages.join(', ')}
 Sections on the current page:
 ${outline}
 ${selection ? `Selected element: the ${selection.what || selection.tag} in section "${selection.section}"${selection.text ? ` ("${String(selection.text).slice(0, 120)}")` : ''}\n` : ''}

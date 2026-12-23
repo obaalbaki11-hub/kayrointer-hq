@@ -41,14 +41,18 @@ PACK_PREVIEWS = "2"
 PLAN_PRICE_AED = "99"
 PLAN_CHANGES = "300"
 PLAN_PREVIEWS = "30"
-# Models: a strong one for whole pages and big edits, a fast one for plans, routing and small edits.
+# Strong model for product planning, generation, review and complex edits; fast model for routing and local edits.
 MODEL_STRONG = "claude-opus-5-5"
 MODEL_FAST = "claude-haiku-5-5"
-GEN_EFFORT = "low"
-EDIT_EFFORT = "low"
+PLAN_EFFORT = "high"
+GEN_EFFORT = "high"
+EDIT_EFFORT = "high"
+REVIEW_EFFORT = "medium"
+ASSISTANT_EFFORT = "medium"
+AI_REVIEW_ENABLED = "1"
 # "1" runs the strong model in fast mode (about 2.5x faster output at 2x the price).
-# Needed to show a full page in under ~40 s.
-STRONG_FAST_MODE = "1"
+# Standard speed offsets the extra planning/review work; quality takes priority over the old timing target.
+STRONG_FAST_MODE = "0"
 # Limits per visitor per day (IP and device are each counted), and a global spend cap in USD.
 ANON_GEN_LIMIT = "3"
 ANON_EDIT_LIMIT = "3"

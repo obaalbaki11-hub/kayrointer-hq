@@ -8,6 +8,7 @@ import { projectClaimHeaders, accountOnlyHeaders } from './account-headers.js?v=
 import { rememberPurchasedWallet } from './wallet-state.js?v=1';
 import { canSkipPass } from './pass-policy.js?v=1';
 import { createIdentityMonitor } from './account-identity.js?v=1';
+import { boundedAssistantHistory, isAssistantRequestCurrent } from './assistant-chat.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -56,6 +57,7 @@ const seenLoginLinks = new Set();
 const pendingLoginLinks = [];
 let accountReady = false;
 let processingLogin = false;
+const assistantChat = { project: null, account: null, history: [], epoch: 0, abort: null, pending: false };
 const revalidateAccount = createIdentityMonitor({
   read: async () => {
     if (!accountReady || !S.cfg?.features?.accounts) return S.account;
@@ -176,7 +178,9 @@ async function api(path, { method = 'GET', body, owner, omitWallet = false } = {
 
 /** POST that answers with server-sent events. onEvent(name, data). */
 async function stream(path, body, onEvent, signal) {
-  if (path === 'generate' || path === 'edit') await revalidateAccount();
+  const assistantProject = /^project\/([a-z0-9]{6,16})\/assistant$/.exec(path)?.[1];
+  if (path === 'generate' || path === 'edit' || assistantProject) await revalidateAccount();
+  if (assistantProject && (signal?.aborted || S.project?.id !== assistantProject)) throw new DOMException('Project changed', 'AbortError');
   const r = await fetch(API + path, { method: 'POST', headers: headers({ accept: 'text/event-stream' }), body: JSON.stringify(body), signal });
   if (!r.ok || !(r.headers.get('content-type') || '').includes('text/event-stream')) {
     const data = await r.json().catch(() => ({}));
@@ -303,6 +307,7 @@ function rememberProject(p) {
 /* ---------- accounts ---------- */
 
 async function applyAccountTransition(previous, next) {
+  resetAssistant();
   await Promise.allSettled(S.pendingClaims);
   S.account = next;
   S.claimedProjects.clear();
@@ -346,6 +351,7 @@ async function processLoginLinks() {
 }
 
 function clearAccountProject() {
+  resetAssistant();
   if (S.abort) S.abort.abort();
   S.project = null; S.doc = null; S.plan = null; S.published = null; S.versions = []; S.headN = 0; S.firstPrompt = '';
   S.queue = []; S.selection = null; S.mount++;
@@ -414,6 +420,7 @@ async function restoreAccount(loginToken) {
   try {
     if (loginToken) {
       const result = await api('account/verify', { method: 'POST', body: { token: loginToken }, owner: null });
+      if ((S.account?.email || null) !== result.account.email) resetAssistant();
       const changedAccount = S.account && S.account.email !== result.account.email;
       if (changedAccount) {
         await Promise.allSettled(S.pendingClaims);
@@ -483,6 +490,7 @@ function wireAccount() {
     await Promise.allSettled(S.pendingClaims);
     try { await api('account/logout', { method: 'POST', owner: null }); }
     catch (err) { $('#account-message').textContent = err.message; return; }
+    resetAssistant();
     const closeProject = S.project && (!S.project.owner || S.claimedProjects.has(S.project.id));
     store.set('kb_projects', allProjects().map((p) => S.claimedProjects.has(p.id) ? { ...p, owner: null, account: S.account.email } : p));
     S.claimedProjects.clear();
@@ -533,6 +541,7 @@ function showStudio() {
 }
 
 function showHome() {
+  resetAssistant();
   document.body.dataset.view = 'home';
   $('#studio').hidden = true;
   $('#home').hidden = false;
@@ -662,6 +671,123 @@ function setBusy(b) {
   $('#send').disabled = b || !navigator.onLine;
   $('#undo').disabled = b || S.headN <= 1;
   $('#go').disabled = b;
+  updateAssistantButton();
+}
+
+/* ---------- real assistant test ---------- */
+
+function updateAssistantButton() {
+  const button = $('#assistant-btn');
+  button.hidden = !(S.project && S.headN && S.service === 'ai_agent');
+  button.disabled = S.busy;
+}
+
+function resetAssistant(close = true) {
+  assistantChat.epoch++;
+  if (assistantChat.abort) assistantChat.abort.abort();
+  assistantChat.abort = null;
+  assistantChat.pending = false;
+  assistantChat.project = null;
+  assistantChat.account = null;
+  assistantChat.history = [];
+  $('#assistant-log').replaceChildren();
+  $('#assistant-message').value = '';
+  $('#assistant-status').textContent = '';
+  $('#assistant-send').disabled = false;
+  if (close && $('#dlg-assistant').open) $('#dlg-assistant').close();
+}
+
+async function openAssistant() {
+  if (S.busy || !S.project || !S.headN || S.service !== 'ai_agent') return;
+  const project = S.project.id;
+  try { await revalidateAccount(); } catch { toast('Could not confirm your account. Please try again.'); return; }
+  if (S.project?.id !== project || S.service !== 'ai_agent') return;
+  const account = S.account?.email || null;
+  if (assistantChat.project !== project || assistantChat.account !== account) resetAssistant();
+  assistantChat.project = project;
+  assistantChat.account = account;
+  if (!$('#dlg-assistant').open) $('#dlg-assistant').showModal();
+  $('#assistant-message').focus();
+}
+
+function assistantMessage(role, text) {
+  const item = document.createElement('div');
+  item.className = `assistant-msg ${role === 'user' ? 'user' : 'assistant'}`;
+  item.dir = 'auto';
+  const label = document.createElement('strong'); label.textContent = role === 'user' ? 'You' : 'Assistant';
+  const content = document.createElement('span'); content.textContent = text;
+  item.append(label, content);
+  const log = $('#assistant-log'); log.appendChild(item); log.scrollTop = log.scrollHeight;
+  return content;
+}
+
+async function sendAssistant() {
+  const field = $('#assistant-message');
+  const message = field.value.trim();
+  if (!message || assistantChat.pending || !assistantChat.project || !$('#dlg-assistant').open) return;
+  const project = assistantChat.project;
+  const account = assistantChat.account;
+  const epoch = assistantChat.epoch;
+  const stillCurrent = () => isAssistantRequestCurrent(assistantChat, project, account, epoch, S.project, S.account);
+  const controller = new AbortController();
+  assistantChat.abort = controller; assistantChat.pending = true;
+  $('#assistant-send').disabled = true;
+  $('#assistant-status').textContent = 'Preparing your assistant…';
+  let answer = '';
+  let reply = null;
+  let done = false;
+  let failed = false;
+  try {
+    await revalidateAccount();
+    if (!stillCurrent()) return;
+    await ensurePass();
+    if (!stillCurrent() || controller.signal.aborted) return;
+    const history = boundedAssistantHistory(assistantChat.history);
+    field.value = '';
+    assistantMessage('user', message);
+    reply = assistantMessage('assistant', '');
+    $('#assistant-status').textContent = 'Thinking…';
+    await stream(`project/${project}/assistant`, { message, history, fp: S.fp }, (event, data) => {
+      if (!stillCurrent() || controller.signal.aborted || failed || done) return;
+      if (event === 'delta' && typeof data.text === 'string') {
+        answer += data.text;
+        reply.textContent = answer;
+        const log = $('#assistant-log'); log.scrollTop = log.scrollHeight;
+      } else if (event === 'step') {
+        $('#assistant-status').textContent = String(data.text || 'Thinking…');
+      } else if (event === 'done') {
+        done = true;
+        if (data.usage) S.usage = data.usage;
+        if (data.wallet !== undefined) S.walletView = data.wallet;
+        sizeLeft();
+        assistantChat.history.push({ role: 'user', content: message }, { role: 'assistant', content: answer });
+        $('#assistant-status').textContent = '';
+      } else if (event === 'error' || event === 'refused') {
+        failed = true;
+        if (data.code === 'payment' || data.code === 'limit') {
+          $('#dlg-assistant').close(); setTab('chat'); paywall('edit');
+        } else $('#assistant-status').textContent = event === 'refused' ? (data.message || 'The assistant could not answer that request.') : (data.message || 'The assistant could not answer. Please try again.');
+      }
+    }, controller.signal);
+    if (stillCurrent() && !done && !failed) $('#assistant-status').textContent = 'The reply was interrupted. Please try again.';
+  } catch (err) {
+    if (!stillCurrent() || err.name === 'AbortError') return;
+    if (err.code === 'payment' || err.code === 'limit') {
+      S.usage = err.usage || S.usage;
+      if (err.wallet !== undefined) S.walletView = err.wallet;
+      sizeLeft(); $('#dlg-assistant').close(); setTab('chat'); paywall('edit');
+    } else {
+      if (err.code === 'pass' || err.code === 'turnstile') { S.pass = null; store.sset('kb_pass', ''); }
+      $('#assistant-status').textContent = err.message || 'The assistant could not answer. Please try again.';
+    }
+  } finally {
+    if (stillCurrent()) {
+      if (reply && answer && !done) reply.textContent = `${answer}\n\nReply incomplete. Please retry.`;
+      if (reply && !answer) reply.parentElement.remove();
+      assistantChat.abort = null; assistantChat.pending = false;
+      $('#assistant-send').disabled = false;
+    }
+  }
 }
 
 /* ---------- the preview frame ---------- */
@@ -989,6 +1115,7 @@ async function startBuild(prompt, { chip } = {}) {
   const passReady = ensurePass();
 
   // fresh studio
+  resetAssistant();
   history.pushState(null, '', '/build');
   S.project = null; S.published = null; S.doc = null; S.plan = null; S.pageSlug = 'home'; S.headN = 0; S.versions = []; S.firstPrompt = prompt; S.service = 'website';
   $('#log').innerHTML = '';
@@ -1083,11 +1210,11 @@ async function startBuild(prompt, { chip } = {}) {
         case 'done':
           wait.remove();
           S.doc = d.doc;
-          toFrame({ t: 'done' });
+          if (d.repaired) mountFrame(S.doc); else toFrame({ t: 'done' });
           addVersion(d.version);
           setTitle(d.doc.title, S.plan?.summary || '');
           say('ai', d.say, { version: d.version.n });
-          if (d.truncated) card({ tone: 'warn', text: 'The page was cut a little short. Ask for anything that is missing.' });
+          if (!showQuality(d.quality) && d.truncated) card({ tone: 'warn', text: 'The page was cut a little short. Ask for anything that is missing.' });
           if (d.usage) { S.usage = d.usage; S.walletView = d.wallet ?? S.walletView; sizeLeft(); }
           track('preview_completed', { ms: Math.round(performance.now() - started), first_section_ms: firstSection, sections: got });
           break;
@@ -1102,6 +1229,14 @@ async function startBuild(prompt, { chip } = {}) {
     setBusy(false);
     S.abort = null;
   }
+}
+
+function showQuality(quality) {
+  if (!quality || !['needs_review', 'incomplete'].includes(quality.status)) return false;
+  const issues = (Array.isArray(quality.issues) ? quality.issues : []).map((item) => typeof item?.problem === 'string' ? item.problem.trim() : '').filter(Boolean).slice(0, 2);
+  const summary = typeof quality.summary === 'string' ? quality.summary.trim() : '';
+  card({ tone: 'warn', title: 'Automated review', text: [summary || 'Please review this result before using it.', ...issues].join(' ') });
+  return true;
 }
 
 function handleCallError(err, retry) {
@@ -1131,6 +1266,12 @@ async function sendEdit(text) {
   if (!navigator.onLine) { toast('You are offline.'); return; }
   try { await revalidateAccount(); } catch { toast('Could not confirm your account. Please try again.'); return; }
   if (S.busy || !S.project || !S.headN) return;
+  const projectAtStart = S.project;
+  const accountAtStart = S.account?.email || null;
+  const docBefore = JSON.parse(JSON.stringify(S.doc));
+  const pageBefore = S.pageSlug;
+  let completed = false;
+  let failed = false;
   const sel = S.selection;
   say('user', text, { ctx: sel ? `${sel.label || sel.section} · ${sel.what}` : '' });
   $('#msg').value = '';
@@ -1146,6 +1287,7 @@ async function sendEdit(text) {
       project: S.project.id, prompt: text, page: S.pageSlug, fp: S.fp,
       selection: sel ? { section: sel.section, tag: sel.tag, what: sel.what, text: sel.text } : null,
     }, (ev, d) => {
+      if (S.project !== projectAtStart || (S.account?.email || null) !== accountAtStart) return;
       switch (ev) {
         case 'step': rail(true, d.text); break;
         case 'route': if (d.tier === 'strong') rail(true, 'Reworking the design'); break;
@@ -1162,33 +1304,45 @@ async function sendEdit(text) {
           break;
         }
         case 'say': wait.remove(); say('ai', d.text); break;
-        case 'refused': wait.remove(); card({ tone: 'warn', text: d.message }); break;
+        case 'refused': failed = true; wait.remove(); card({ tone: 'warn', text: d.message }); break;
         case 'error':
+          failed = true;
           wait.remove();
           if (d.code === 'payment') { paywall('edit'); break; }
           card({ tone: 'bad', title: 'That did not work', text: d.message, actions: [{ label: 'Try again', primary: true, onClick: () => sendEdit(text) }] });
           break;
         case 'done':
+          completed = true;
           wait.remove();
           if (d.version) {
             const pagesBefore = (S.doc?.pages || []).map((p) => p.slug).join();
             S.doc = d.doc;
             addVersion(d.version);
-            if (!S.doc.pages.find((p) => p.slug === S.pageSlug)) { S.pageSlug = 'home'; mountFrame(S.doc); }
+            if (!S.doc.pages.find((p) => p.slug === S.pageSlug)) S.pageSlug = 'home';
+            mountFrame(S.doc, { keepScroll: true });
             if (pagesBefore !== S.doc.pages.map((p) => p.slug).join()) renderPages();
             setTitle(S.doc.title, S.plan?.summary || $('#p-sub').textContent);
             say('ai', d.say, { version: d.version.n });
             track('edit_made', { ms: Math.round(performance.now() - started), selection: !!sel });
           }
+          showQuality(d.quality);
           if (d.usage) { S.usage = d.usage; S.walletView = d.wallet ?? S.walletView; sizeLeft(); }
           break;
       }
     });
     clearSelection();
   } catch (err) {
+    failed = true;
     wait.remove();
     handleCallError(err, () => sendEdit(text));
   } finally {
+    if ((failed || !completed) && S.project === projectAtStart && (S.account?.email || null) === accountAtStart) {
+      S.doc = docBefore;
+      S.pageSlug = S.doc.pages.find((p) => p.slug === pageBefore) ? pageBefore : 'home';
+      mountFrame(S.doc, { keepScroll: true });
+      renderPages();
+      if (failed) toast('Previous view restored. Reload the project to check for newer saved changes.', 6000);
+    }
     wait.remove();
     rail(false);
     setBusy(false);
@@ -1198,6 +1352,8 @@ async function sendEdit(text) {
 /* ---------- open an existing project ---------- */
 
 async function openProject(p) {
+  if (assistantChat.project !== p.id) resetAssistant();
+  $('#assistant-btn').hidden = true;
   S.project = { id: p.id, owner: p.owner, title: p.title, share: p.share };
   S.published = null;
   showStudio();
@@ -1257,6 +1413,14 @@ function wireStudio() {
     if (e.key === 'Escape') { if (!$('#hist').hidden) closeHistory(); else if (S.inspect) setInspect(false); }
   });
   $('#share-btn').addEventListener('click', openShare);
+  $('#assistant-btn').addEventListener('click', openAssistant);
+  $('#assistant-form').addEventListener('submit', (event) => { event.preventDefault(); sendAssistant(); });
+  $('#assistant-clear').addEventListener('click', () => {
+    resetAssistant(false);
+    assistantChat.project = S.project?.id || null;
+    assistantChat.account = S.account?.email || null;
+    $('#assistant-message').focus();
+  });
   $('#publish-btn').addEventListener('click', openPublish);
   $('#enquiries-btn').addEventListener('click', openEnquiries);
   $('#full-btn').addEventListener('click', fullScreen);

@@ -195,6 +195,14 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .dlg-actions{display:flex;flex-wrap:wrap;gap:10px}
 .copy-row{display:flex;gap:8px}
 .copy-row input{flex:1;min-width:0}
+.assistant-log{display:flex;flex-direction:column;gap:10px;max-height:min(40dvh,320px);overflow:auto;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.assistant-log:empty:before{content:'Your conversation will appear here.';color:var(--mute);font-size:14px}
+.assistant-msg{max-width:90%;padding:10px 12px;border-radius:10px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
+.assistant-msg.user{align-self:flex-end;background:var(--acc-soft)}
+.assistant-msg strong{display:block;margin-bottom:3px;font-size:12px}
+.assistant-status{min-height:20px;margin:8px 0;color:var(--mute);font-size:13px}
+#assistant-form{display:grid;gap:8px}
+#assistant-form textarea{min-height:72px}
 #account-form{display:grid;gap:10px;margin-top:14px}
 #account-form button{justify-self:start}
 #publish-link-wrap{margin:16px 0;gap:8px}
