@@ -271,3 +271,28 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
   .log{scroll-behavior:auto}
   .toast,.top,.home,footer.mini,.city-shade,.city canvas{transition:none}
 }
+
+/* ---------- private business workflows ---------- */
+.business-dialog{width:min(720px,calc(100vw - 24px))}
+.business-dialog h3{font-size:17px;font-weight:500;margin-top:18px}
+.business-status{min-height:20px;margin:10px 0;color:var(--mute);font-size:13px;line-height:1.5}
+.business-field{display:block;min-width:0}.business-field .lab{margin-bottom:6px}
+.business-field select{width:100%;min-height:42px;padding:8px 12px;border:1px solid #5d5e66;border-radius:12px;background:#111113;color:var(--ink)}
+#knowledge-form,#knowledge-fields{display:grid;gap:18px}
+#knowledge-form{margin-top:16px}
+.knowledge-group{display:grid;gap:10px}.knowledge-group legend{font-size:17px;color:var(--ink);font-weight:500;margin-bottom:8px}.knowledge-group>p{font-size:14px;line-height:1.5}
+.knowledge-group>button{justify-self:start}
+.knowledge-list{display:grid;gap:12px}
+.knowledge-row{display:grid;gap:12px;padding:16px;background:var(--soft);border-radius:16px}
+.knowledge-row>button{justify-self:start}.knowledge-facts{grid-template-columns:minmax(120px,1fr) minmax(180px,2fr)}
+.knowledge-facts>button{grid-column:1 / -1}
+.knowledge-row textarea{min-height:72px}.knowledge-sources textarea{min-height:140px}
+#knowledge-conflict .btn{justify-self:start}#knowledge-fields:disabled{opacity:.65}
+.enquiries-toolbar,.enquiry-controls{display:flex;align-items:end;gap:12px;margin-top:16px}.enquiries-toolbar .business-field,.enquiry-controls .business-field{flex:1}
+.enquiry-controls{margin-top:6px}.enquiry-controls .btn{flex:none}.enquiry .business-status{margin:0}
+.check-results{list-style:none;display:grid;gap:10px;padding:0;margin:16px 0}
+.check-item{padding:12px 14px;background:var(--soft);border-radius:12px}.check-item strong{font-size:14px;font-weight:500}.check-item p{margin-top:5px;font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.check-passed strong{color:var(--ok)}.check-failed strong{color:var(--bad)}.check-stale{color:var(--warn)}
+@media(max-width:560px){.knowledge-facts{grid-template-columns:1fr}.knowledge-row{padding:12px}.enquiry-controls{flex-wrap:wrap}.enquiry-controls .business-field{flex-basis:100%}}
+
+.tools>*{flex-shrink:0}.tools>.grow{flex:1}

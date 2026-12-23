@@ -35,10 +35,10 @@
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/build/build.css?v=7">
+<link rel="stylesheet" href="/build/build.css?v=8">
 <link rel="modulepreload" href="/build/doc.js?v=3">
 <link rel="modulepreload" href="/build/frame.js?v=7">
-<script type="module" src="/build/app.js?v=7"></script>
+<script type="module" src="/build/app.js?v=8"></script>
 <script type="module" src="/build/city.js?v=7"></script>
 
 <script type="application/ld+json">
@@ -149,6 +149,8 @@
           <div class="pop" id="hist" hidden></div>
         </div>
         <button type="button" class="tool" id="share-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg><span>Share</span></button>
+        <button type="button" class="tool" id="knowledge-btn" title="Business knowledge" aria-label="Business knowledge" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7l1 2 1-2h7v16h-7l-1 1-1-1H4V4Z"/><path d="M12 6v15M7 8h2M7 12h2M15 8h2M15 12h2"/></svg><span>Business knowledge</span></button>
+        <button type="button" class="tool" id="check-btn" title="Check website" aria-label="Check website" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M8 14l3 3 5-6"/></svg><span>Check website</span></button>
         <button type="button" class="tool" id="assistant-btn" title="Test assistant" aria-label="Test assistant" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v11H9l-4 3V5Z"/><path d="M8 9h8M8 12h5"/></svg><span>Test assistant</span></button>
         <button type="button" class="tool" id="enquiries-btn" title="Enquiries" aria-label="Enquiries" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>Enquiries</span></button>
         <button type="button" class="tool" id="publish-btn" title="Publish" aria-label="Publish" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Publish</span></button>
@@ -166,10 +168,39 @@
 </div>
 
 <!-- ============ Dialogs ============ -->
+<dialog id="dlg-knowledge" class="business-dialog" aria-labelledby="knowledge-h">
+  <form method="dialog" class="dlg-x"><button aria-label="Close">×</button></form>
+  <h2 id="knowledge-h">Business knowledge</h2>
+  <p class="mute">Give your assistant and future edits the facts your business uses. Only project owners can see this panel. Saving here does not change or publish the website’s text.</p>
+  <p id="knowledge-revision" class="business-status"></p>
+  <form id="knowledge-form">
+    <fieldset id="knowledge-fields" disabled>
+      <fieldset class="knowledge-group"><legend>Confirmed facts</legend><p class="mute">Names, hours, prices and policies you have checked.</p><div id="knowledge-facts" class="knowledge-list"></div><button type="button" class="btn ghost sm" id="knowledge-add-facts">Add fact</button></fieldset>
+      <label class="business-field"><span class="lab">Business notes</span><textarea id="knowledge-notes" rows="4" maxlength="4000" placeholder="Useful context about how your business works"></textarea></label>
+      <fieldset class="knowledge-group"><legend>Sources</legend><p class="mute">Paste relevant text from your documents. Links are not fetched automatically.</p><div id="knowledge-sources" class="knowledge-list"></div><button type="button" class="btn ghost sm" id="knowledge-add-sources">Add source</button></fieldset>
+      <fieldset class="knowledge-group"><legend>Decisions to remember</legend><p class="mute">Keep choices such as your preferred tone, offer or customer workflow.</p><div id="knowledge-decisions" class="knowledge-list"></div><button type="button" class="btn ghost sm" id="knowledge-add-decisions">Add decision</button></fieldset>
+    </fieldset>
+    <p id="knowledge-status" class="business-status" role="status" aria-live="polite"></p>
+    <div id="knowledge-conflict" class="card warn" hidden><p>Your edits have not been overwritten. Copy anything you want to keep before loading the newer saved version.</p><button type="button" class="btn ghost sm" id="knowledge-reload">Replace my edits with saved knowledge</button></div>
+    <div class="dlg-actions"><button type="submit" class="btn pri" id="knowledge-save" disabled>Save knowledge</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-check" class="business-dialog" aria-labelledby="check-h">
+  <form method="dialog" class="dlg-x"><button aria-label="Close">×</button></form>
+  <h2 id="check-h">Check your website</h2>
+  <p class="mute">Run browser checks on the saved preview. Results belong to one version; they do not publish the website.</p>
+  <h3 id="check-summary"></h3><p id="check-version" class="business-status"></p>
+  <ul id="check-results" class="check-results"></ul>
+  <p id="check-status" class="business-status" role="status" aria-live="polite"></p>
+  <div class="dlg-actions"><button type="button" class="btn pri" id="check-run">Run browser check</button><button type="button" class="btn ghost" id="check-fix" hidden>Fix these issues</button></div>
+  <p class="business-status">Fixing issues uses a normal AI change. Run the check again after editing to verify the new version.</p>
+</dialog>
+
 <dialog id="dlg-assistant" aria-labelledby="assistant-h">
   <form method="dialog" class="dlg-x"><button aria-label="Close">×</button></form>
   <h2 id="assistant-h">Test your assistant</h2>
-  <p class="mute">It answers using the business information you supplied. Bookings and external tools need connections. Each message uses one change.</p>
+  <p class="mute">This private owner test uses your saved business knowledge and original brief. It is not a public website chatbot. Save knowledge changes before testing; bookings and external tools need connections. Each message uses one change.</p>
   <div class="assistant-log" id="assistant-log" role="log" aria-label="Assistant conversation" aria-live="polite" aria-relevant="additions text"></div>
   <p class="assistant-status" id="assistant-status" role="status" aria-live="polite"></p>
   <form id="assistant-form">
@@ -204,6 +235,8 @@
   <form method="dialog" class="dlg-x"><button aria-label="Close">×</button></form>
   <h2 id="enquiries-h">Your enquiries</h2>
   <p class="mute">Messages sent through your published website appear here.</p>
+  <div class="enquiries-toolbar"><label class="business-field"><span class="lab">Show enquiries</span><select id="enquiries-filter"><option value="all">All statuses</option><option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option></select></label><button type="button" class="btn ghost sm" id="enquiries-refresh">Refresh</button></div>
+  <p id="enquiries-status" class="business-status" role="status" aria-live="polite"></p>
   <div id="enquiries-list" aria-live="polite"></div>
 </dialog>
 

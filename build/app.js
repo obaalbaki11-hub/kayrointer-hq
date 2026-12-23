@@ -9,6 +9,7 @@ import { rememberPurchasedWallet } from './wallet-state.js?v=1';
 import { canSkipPass } from './pass-policy.js?v=1';
 import { createIdentityMonitor } from './account-identity.js?v=1';
 import { boundedAssistantHistory, isAssistantRequestCurrent } from './assistant-chat.js?v=1';
+import { createBusinessTools } from './business-tools.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -68,6 +69,8 @@ const revalidateAccount = createIdentityMonitor({
   transition: applyAccountTransition,
 });
 
+const businessTools = createBusinessTools({ api, getState: () => S, toast, onKnowledgeSaved: () => resetAssistant(), onFixCheck: (prompt) => { setTab('chat'); sendEdit(prompt); } });
+
 init();
 
 async function init() {
@@ -100,6 +103,7 @@ async function init() {
   const features = S.cfg.features || {};
   $('#account-home').hidden = $('#account-studio').hidden = !features.accounts;
   $('#publish-btn').hidden = $('#enquiries-btn').hidden = !features.publishing;
+  businessTools.update();
   if (features.accounts && !pendingLoginLinks.length) await restoreAccount(null);
   accountReady = true;
   await processLoginLinks();
@@ -309,6 +313,7 @@ function rememberProject(p) {
 
 async function applyAccountTransition(previous, next) {
   resetAssistant();
+  businessTools.reset();
   await Promise.allSettled(S.pendingClaims);
   S.account = next;
   S.claimedProjects.clear();
@@ -353,6 +358,7 @@ async function processLoginLinks() {
 
 function clearAccountProject() {
   resetAssistant();
+  businessTools.reset();
   if (S.abort) S.abort.abort();
   S.project = null; S.doc = null; S.plan = null; S.published = null; S.versions = []; S.headN = 0; S.firstPrompt = '';
   S.queue = []; S.selection = null; S.mount++;
@@ -421,7 +427,7 @@ async function restoreAccount(loginToken) {
   try {
     if (loginToken) {
       const result = await api('account/verify', { method: 'POST', body: { token: loginToken }, owner: null });
-      if ((S.account?.email || null) !== result.account.email) resetAssistant();
+      if ((S.account?.email || null) !== result.account.email) { resetAssistant(); businessTools.reset(); }
       const changedAccount = S.account && S.account.email !== result.account.email;
       if (changedAccount) {
         await Promise.allSettled(S.pendingClaims);
@@ -555,6 +561,7 @@ function leaveHome() {
 
 function showHome() {
   resetAssistant();
+  businessTools.reset();
   clearTimeout(leaving); leaving = 0;
   $('#home').classList.remove('leaving');
   document.body.dataset.view = 'home';
@@ -694,8 +701,9 @@ function setBusy(b) {
 
 function updateAssistantButton() {
   const button = $('#assistant-btn');
-  button.hidden = !(S.project && S.headN && S.service === 'ai_agent');
+  button.hidden = !(S.project && S.headN && ['website', 'ai_agent'].includes(S.service));
   button.disabled = S.busy;
+  businessTools.update();
 }
 
 function resetAssistant(close = true) {
@@ -714,10 +722,10 @@ function resetAssistant(close = true) {
 }
 
 async function openAssistant() {
-  if (S.busy || !S.project || !S.headN || S.service !== 'ai_agent') return;
+  if (S.busy || !S.project || !S.headN || !['website', 'ai_agent'].includes(S.service)) return;
   const project = S.project.id;
   try { await revalidateAccount(); } catch { toast('Could not confirm your account. Please try again.'); return; }
-  if (S.project?.id !== project || S.service !== 'ai_agent') return;
+  if (S.project?.id !== project || !['website', 'ai_agent'].includes(S.service)) return;
   const account = S.account?.email || null;
   if (assistantChat.project !== project || assistantChat.account !== account) resetAssistant();
   assistantChat.project = project;
@@ -964,6 +972,7 @@ function addVersion(v) {
   $('#hist-label').textContent = `v${v.n}`;
   $('#undo').disabled = S.busy || S.headN <= 1;
   if (S.project) rememberProject({ ...S.project, title: S.doc?.title || S.project.title });
+  businessTools.update();
 }
 
 function ago(t) {
@@ -1132,6 +1141,7 @@ async function startBuild(prompt, { chip } = {}) {
 
   // fresh studio
   resetAssistant();
+  businessTools.reset();
   history.pushState(null, '', '/build');
   S.project = null; S.published = null; S.doc = null; S.plan = null; S.pageSlug = 'home'; S.headN = 0; S.versions = []; S.firstPrompt = prompt; S.service = 'website';
   $('#log').innerHTML = '';
@@ -1368,16 +1378,21 @@ async function sendEdit(text) {
 /* ---------- open an existing project ---------- */
 
 async function openProject(p) {
+  businessTools.reset();
+  S.headN = 0;
   if (assistantChat.project !== p.id) resetAssistant();
   $('#assistant-btn').hidden = true;
   S.project = { id: p.id, owner: p.owner, title: p.title, share: p.share };
+  const selected = S.project;
   S.published = null;
   showStudio();
+  setBusy(true);
   setTitle(p.title || 'Loading…');
   $('#log').innerHTML = '';
   rail(true, 'Opening your preview');
   try {
     const info = await api(`project/${p.id}`);
+    if (S.project !== selected) return;
     S.doc = info.doc;
     S.versions = info.versions;
     S.headN = info.project.head_n;
@@ -1393,6 +1408,7 @@ async function openProject(p) {
     rememberProject({ ...S.project, title: S.doc?.title || p.title });
     ensurePass().then(refreshUsage).catch(() => {});
   } catch (err) {
+    if (S.project !== selected) return;
     if (err.status === 403 || err.status === 404) {
       showHome();
       toast(err.status === 403 ? 'Sign in to the account that owns this project, or use its original browser.' : 'That preview is no longer available.');
@@ -1400,8 +1416,7 @@ async function openProject(p) {
       handleCallError(err, () => openProject(p));
     }
   } finally {
-    rail(false);
-    setBusy(false);
+    if (S.project === selected) { rail(false); setBusy(false); }
   }
 }
 
@@ -1438,7 +1453,7 @@ function wireStudio() {
     $('#assistant-message').focus();
   });
   $('#publish-btn').addEventListener('click', openPublish);
-  $('#enquiries-btn').addEventListener('click', openEnquiries);
+  $('#enquiries-btn').addEventListener('click', businessTools.openEnquiries);
   $('#full-btn').addEventListener('click', fullScreen);
   $('#pages').addEventListener('change', (e) => switchPage(e.target.value));
   $$('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -1482,27 +1497,6 @@ function openPublish() {
   $('#dlg-publish').showModal();
 }
 
-async function openEnquiries() {
-  if (!S.project || !S.headN) { toast('Build a preview first.'); return; }
-  const projectId = S.project.id;
-  const list = $('#enquiries-list');
-  list.textContent = 'Loading enquiries…';
-  $('#dlg-enquiries').showModal();
-  try {
-    const result = await api(`project/${projectId}/enquiries`);
-    if (S.project?.id !== projectId) return;
-    list.replaceChildren();
-    if (!result.enquiries?.length) { list.textContent = 'No enquiries yet.'; return; }
-    for (const enquiry of result.enquiries) {
-      const card = document.createElement('article'); card.className = 'enquiry';
-      const name = document.createElement('strong'); name.textContent = enquiry.name || 'Website visitor'; card.appendChild(name);
-      const date = document.createElement('time'); date.dateTime = new Date(enquiry.created_at).toISOString(); date.textContent = new Date(enquiry.created_at).toLocaleString(); card.appendChild(date);
-      const contact = document.createElement('div'); contact.className = 'contact'; contact.textContent = [enquiry.email, enquiry.phone].filter(Boolean).join(' · '); card.appendChild(contact);
-      const message = document.createElement('p'); message.textContent = enquiry.message || ''; card.appendChild(message);
-      list.appendChild(card);
-    }
-  } catch (err) { if (S.project?.id === projectId) list.textContent = err.message; }
-}
 
 async function fullScreen() {
   const v = $('#viewport');
