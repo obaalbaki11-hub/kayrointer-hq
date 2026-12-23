@@ -6,8 +6,8 @@ assembles section by section in a sandboxed preview, they edit it by chat or by 
 or to join the AED 99/month self-serve plan.
 
 The existing builder runs on the `kayro-build` Cloudflare Worker. Account sign-in and website publishing
-are separately gated by `ACCOUNTS_ENABLED` and `PUBLISHING_ENABLED`. The release configuration enables
-them after the database migrations and Resend configuration have been applied.
+are separately gated by `ACCOUNTS_ENABLED` and `PUBLISHING_ENABLED`. Publishing is enabled in the release
+configuration; accounts remain disabled until the verified Resend key is stored in the Worker.
 
 ## Accounts and published websites
 

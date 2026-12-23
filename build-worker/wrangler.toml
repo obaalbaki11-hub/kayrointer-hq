@@ -38,8 +38,8 @@ binding = "BROWSER"
 # Feature flag: the builder answers only when this is "1". Omar opened it to the public on 2026-12-09.
 BUILD_ENABLED = "1"
 BROWSER_CHECKS_ENABLED = "1"
-# Requires schema.sql and a verified Resend sending domain/RESEND_KEY.
-ACCOUNTS_ENABLED = "1"
+# Enable after the verified Resend key is stored in the Worker.
+ACCOUNTS_ENABLED = "0"
 PUBLISHING_ENABLED = "1"
 # Paid usage after the free allowance: a one-off pack and a monthly plan (Stripe Checkout, AED).
 SELF_SERVE_ENABLED = "1"
