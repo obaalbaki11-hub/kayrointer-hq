@@ -6,11 +6,13 @@
 
 import { formatProjectContext } from './project-context.js';
 import { PRODUCT_CAPABILITIES } from './capabilities.js';
+import { KNOWLEDGE_RULES } from './knowledge.js';
 
 /* ---------- shared design rules (generation and edits) ---------- */
 
 const DESIGN_RULES = `
 ${PRODUCT_CAPABILITIES}
+${KNOWLEDGE_RULES}
 ## Quality bar
 You are the senior product designer and front-end engineer at Kayro Interactive, a studio in Dubai. What you
 write is shown to a prospective client as a live preview of their business's website or app. It must look like
@@ -292,13 +294,13 @@ A game's canvas and an ERP's example tables must keep working after the change. 
 an unconnected service as real.
 If the request is not about changing the page (a question), write only the say block with a short answer.`;
 
-export function editUser({ markup, instruction, selection, history, pageSlug, today, originalBrief, plan }) {
+export function editUser({ markup, instruction, selection, history, pageSlug, today, originalBrief, plan, knowledge }) {
   const sel = selection
     ? `\nThe visitor selected an element before writing this: the ${selection.what || selection.tag} in section "${selection.section}"` +
       (selection.text ? ` whose text is "${String(selection.text).slice(0, 160)}"` : '') +
       `. Apply the change to that element unless the request clearly says otherwise.\n`
     : '';
-  const context = formatProjectContext({ originalBrief, plan, history });
+  const context = formatProjectContext({ originalBrief, plan, history, knowledge });
   return `${today ? `Today is ${today} in Dubai.\n\n` : ''}<document>
 ${markup}
 </document>
@@ -448,6 +450,7 @@ export const PLAN_SCHEMA = {
 
 export const ROUTE_SYSTEM = `You route chat messages in Kayro Build, a prompt-to-preview website builder. The visitor
 is looking at a generated page and writes a message. You decide who handles it. You never edit the page.
+${KNOWLEDGE_RULES}
 
 route:
 - "small": a local change a fast editor can make with find-and-replace: wording, a heading, a price, a
@@ -485,8 +488,8 @@ export const ROUTE_SCHEMA = {
   },
 };
 
-export function routeUser({ outline, instruction, selection, pages, originalBrief, plan, history }) {
-  return `${formatProjectContext({ originalBrief, plan, history })}\nPages: ${pages.join(', ')}
+export function routeUser({ outline, instruction, selection, pages, originalBrief, plan, history, knowledge }) {
+  return `${formatProjectContext({ originalBrief, plan, history, knowledge })}\nPages: ${pages.join(', ')}
 Sections on the current page:
 ${outline}
 ${selection ? `Selected element: the ${selection.what || selection.tag} in section "${selection.section}"${selection.text ? ` ("${String(selection.text).slice(0, 120)}")` : ''}\n` : ''}

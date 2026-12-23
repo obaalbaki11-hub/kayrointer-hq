@@ -58,7 +58,7 @@ export async function improveDraft(env, context, {
       const full = new Set(doc.pages.flatMap(p => p.sections.map(s => `${p.slug}/${s.id}`)));
       const r = await stream(env, { tier: 'strong', purpose: 'quality-repair', system: EDIT_SYSTEM,
         effort: env.EDIT_EFFORT || 'high', user: editUser({ markup: toMarkup(doc, full),
-          originalBrief: context.originalBrief, plan: context.plan, history: context.history,
+          originalBrief: context.originalBrief, plan: context.plan, history: context.history, knowledge: context.knowledge,
           pageSlug: context.pageSlug || 'home', today: new Date().toISOString().slice(0, 10),
           instruction: `Complete the customer's request: ${context.instruction || context.originalBrief}\nFix these specific review findings without changing unrelated content or pretending unavailable integrations work:\n${JSON.stringify(quality.issues)}\nUse complete replace/insert operations when a patch would be ambiguous.`,
         }), onText: t => parser.feed(t), onRestart: () => {

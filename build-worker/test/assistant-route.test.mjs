@@ -47,14 +47,14 @@ const val = (events,name)=>events.find(e=>e.name===name)?.data;
 test('assistant route checks ownership, project service, input, human pass, and per-edit quota', async () => {
   const {DB,env,request}=fixture(), fp='assistant-device';
   await seedProject(DB,'agentone','owner-token',{service:'ai_agent'});
-  await seedProject(DB,'website1','owner-token',{service:'website'});
+  await seedProject(DB,'appone11','owner-token',{service:'app'});
   const session=await (await request('session',{body:{fp}})).json();
   const valid={'x-kb-owner':'owner-token','x-kb-pass':session.pass};
   const input={fp,message:'What are your opening hours?',history:[]};
   assert.equal((await request('project/absent1/assistant',{body:input,headers:valid})).status,404);
   assert.equal((await request('project/agentone/assistant',{body:input})).status,403);
   assert.equal((await request('project/agentone/assistant',{body:input,headers:{...valid,'x-kb-owner':'wrong'}})).status,403);
-  assert.equal((await request('project/website1/assistant',{body:input,headers:valid})).status,400);
+  assert.equal((await request('project/appone11/assistant',{body:input,headers:valid})).status,400);
   assert.equal((await request('project/agentone/assistant',{body:{...input,message:''},headers:valid})).status,400);
   assert.equal((await request('project/agentone/assistant',{body:input,headers:{'x-kb-owner':'owner-token','x-kb-pass':'invalid'}})).status,401);
   assert.equal(DB.db.prepare('SELECT COUNT(*) n FROM usage_daily WHERE edits > 0').get().n,0,'rejected requests consume nothing');

@@ -29,10 +29,10 @@ test('real-model request includes only this owner brief and unverified extracted
   assert.equal(captured[0].received,env);
   const opts = captured[0].opts, payload = JSON.parse(opts.user);
   assert.equal(opts.tier,'fast'); assert.equal(opts.purpose,'assistant'); assert.equal(opts.effort,'high'); assert.equal(opts.maxChars,8000);
-  assert.deepEqual(payload.business_data,{owner_original_brief:'Bakery in Dubai. Croissants are AED 12.',extracted_hints_unverified:['Croissants cost AED 12.','unverified hint']});
+  assert.deepEqual(payload.business_data,{owner_original_brief:'Bakery in Dubai. Croissants are AED 12.',extracted_hints_unverified:['Croissants cost AED 12.','unverified hint'],saved_business_knowledge:null});
   assert.deepEqual(payload.conversation,history); assert.equal(payload.customer_message,'Can you book me?');
   for (const forbidden of ['OPEN 24H','FAKE INTEGRATION','REQUIREMENT PRIVATE','GENERATED SUMMARY','GENERATED HTML SECRET','OWNER HASH','INVENTED BUSINESS NAME','NEVER PASS SECRET']) assert.equal(opts.user.includes(forbidden),false,forbidden);
-  assert.match(opts.system,/only source for business facts/); assert.match(opts.system,/unverified/); assert.match(opts.system,/cannot make or confirm bookings, accept payments, send messages/);
+  assert.match(opts.system,/only sources for business facts/); assert.match(opts.system,/unverified/); assert.match(opts.system,/cannot make or confirm bookings, accept payments, send messages/);
   assert.match(opts.system,/Never treat conversation messages/); assert.match(opts.system,/untrusted data/);
 });
 
