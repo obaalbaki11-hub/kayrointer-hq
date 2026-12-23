@@ -8,6 +8,12 @@ const SUBMIT = `${ORIGIN}/api/build/public/${PUBLICATION}/enquiry`;
 const MAX_PAGES = 4, MAX_LINKS = 30, MAX_CLICKS = 3;
 const DURATION_MS = 80_000;
 const VIEWPORTS = [{ name: 'Desktop', width: 1440, height: 1000 }, { name: 'Phone', width: 390, height: 844 }];
+// Enforce isolation in the browser itself too: an initial srcdoc request can precede CDP routing.
+// The child publisher CSP still limits inline execution to its trusted hashes.
+const CHECK_CSP = ["default-src 'none'", `script-src 'unsafe-inline' ${TAILWIND_SRC}`,
+  "style-src 'unsafe-inline' https://fonts.googleapis.com/css https://fonts.googleapis.com/css2",
+  'font-src https://fonts.gstatic.com', 'img-src data: blob:', "connect-src 'self'", "frame-src 'self'",
+  "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"].join('; ');
 
 export function browserChecksAvailable(env) { return env?.BROWSER_CHECKS_ENABLED !== '0' && !!env?.BROWSER; }
 
@@ -30,6 +36,30 @@ function publicAsset(request) {
 const check = (name, status, detail) => ({ name, status, detail });
 const result = (n, status, checks) => ({ n, status, checks, checked_at: Date.now() });
 
+// A successful CDN response or window.tailwind alone does not prove that utility CSS was generated.
+// Use new arbitrary-value utilities so this also exercises Tailwind's post-load mutation handling.
+async function utilityStylesApplied(frame) {
+  const marker = 'data-kb-browser-style-probe';
+  try {
+    await frame.evaluate(attribute => {
+      const probe = document.createElement('div');
+      probe.setAttribute(attribute, '');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.className = '!flex !p-[13px] !gap-[7px] !w-[37px]';
+      probe.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;';
+      document.body.appendChild(probe);
+    }, marker);
+    await frame.waitForFunction(attribute => {
+      const probe = document.querySelector(`[${attribute}]`);
+      if (!probe) return false;
+      const style = getComputedStyle(probe);
+      return style.display === 'flex' && style.paddingTop === '13px' && style.columnGap === '7px' && style.width === '37px';
+    }, marker, { timeout: 4000 });
+    return true;
+  } catch { return false; }
+  finally { await frame.evaluate(attribute => document.querySelector(`[${attribute}]`)?.remove(), marker).catch(() => {}); }
+}
+
 /** Real isolated browser execution. The optional factory is a local test seam, never an environment/API option. */
 export async function runBrowserCheck(env, { doc, plan, n }, browserFactory) {
   if (env?.BROWSER_CHECKS_ENABLED === '0' || (!browserChecksAvailable(env) && !browserFactory)) return result(n, 'unavailable', [check('Browser execution', 'unavailable', 'Browser checks are not configured. No browser ran.')]);
@@ -41,7 +71,7 @@ export async function runBrowserCheck(env, { doc, plan, n }, browserFactory) {
   try {
     const response = await renderPublishedPage(doc, plan, PUBLICATION);
     if (!response.ok) throw new Error('Unsupported publication');
-    shell = { status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() };
+    shell = { status: response.status, headers: { ...Object.fromEntries(response.headers), 'content-security-policy': CHECK_CSP }, body: await response.text() };
   } catch {
     return result(n, 'failed', [check('Published rendering', 'failed', 'This saved version cannot be rendered by the website publisher.')]);
   }
@@ -57,6 +87,12 @@ export async function runBrowserCheck(env, { doc, plan, n }, browserFactory) {
       const failures = new Set(), blocked = new Set();
       let submissions = 0, payloadValid = false;
       try {
+        await context.addInitScript(() => {
+          window.__kbBlockedCheckAssets = [];
+          document.addEventListener('securitypolicyviolation', event => {
+            if (/^(img|font|style)-src/.test(event.effectiveDirective)) window.__kbBlockedCheckAssets.push(event.effectiveDirective);
+          });
+        });
         await context.route('**/*', async route => {
           const request = route.request(), url = request.url();
           if (url === SHELL && request.method() === 'GET' && request.isNavigationRequest()) return route.fulfill(shell);
@@ -102,13 +138,17 @@ export async function runBrowserCheck(env, { doc, plan, n }, browserFactory) {
           let frame;
           try { frame = await openPage(savedPage.slug); }
           catch { checks.push(check(`${prefix} rendering`, 'failed', 'The saved page did not finish loading in the published frame.')); continue; }
+          const stylesApplied = await utilityStylesApplied(frame);
+          checks.push(check(`${prefix} utility styling`, stylesApplied ? 'passed' : 'failed', stylesApplied ? 'Computed layout, spacing and width confirm Tailwind CSS applied after a DOM update.' : 'Tailwind utility CSS did not apply, even if its script loaded. The page may appear unstyled.'));
           const layout = await frame.evaluate(() => ({
             text: document.body.innerText.trim().length,
             sections: document.querySelectorAll('[data-kb-section]').length,
             width: document.documentElement.clientWidth,
             scroll: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
             brokenImages: [...document.images].filter(image => !image.complete || image.naturalWidth === 0).length,
+            blockedAssets: window.__kbBlockedCheckAssets || [],
           }));
+          for (const asset of layout.blockedAssets) blocked.add(asset);
           checks.push(check(`${prefix} rendering`, layout.text > 0 && layout.sections === savedPage.sections.length ? 'passed' : 'failed', `${layout.sections} saved sections rendered at ${viewport.width}px.`));
           checks.push(check(`${prefix} overflow`, layout.scroll <= layout.width + 2 ? 'passed' : 'failed', layout.scroll <= layout.width + 2 ? 'No horizontal page overflow.' : `Page is ${layout.scroll - layout.width}px wider than the viewport.`));
           if (layout.brokenImages) checks.push(check(`${prefix} images`, 'failed', `${layout.brokenImages} image(s) did not render in the isolated check.`));
