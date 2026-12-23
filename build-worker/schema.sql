@@ -133,3 +133,49 @@ CREATE TABLE IF NOT EXISTS purchases (
   livemode    INTEGER,
   created_at  INTEGER NOT NULL
 );
+-- Apply before enabling PUBLISHING_ENABLED. Safe to apply more than once.
+CREATE TABLE IF NOT EXISTS publications (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL UNIQUE,
+  version_n INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS publication_offline (
+  publication_id TEXT PRIMARY KEY,
+  unpublished_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS enquiries (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  message TEXT NOT NULL,
+  ip_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS enquiries_project_date ON enquiries(project_id, created_at);
+CREATE INDEX IF NOT EXISTS enquiries_ip_date ON enquiries(ip_hash, created_at);
+
+-- Apply alongside schema.sql before enabling account routes. Additive; existing browser tokens remain valid.
+CREATE TABLE IF NOT EXISTS kb_accounts (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kb_login_challenges (
+  token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS kb_sessions (
+  token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS kb_sessions_account ON kb_sessions(account_id);
+CREATE TABLE IF NOT EXISTS kb_auth_limits (
+  key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kb_account_projects (
+  project_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS kb_account_projects_account ON kb_account_projects(account_id);
+CREATE TABLE IF NOT EXISTS kb_account_wallets (
+  wallet_id TEXT PRIMARY KEY, account_id TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL
+);

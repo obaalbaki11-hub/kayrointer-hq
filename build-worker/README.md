@@ -5,8 +5,32 @@ assembles section by section in a sandboxed preview, they edit it by chat or by 
 `/p/{id}`, and press **Make this real** to have Kayro build it (AED 500 refundable deposit through Stripe)
 or to join the AED 99/month self-serve plan.
 
-Nothing here is live. The static pages are on the `kayro-build` branch, and the API is a separate Cloudflare
-Worker (`kayro-build`) that is behind the `BUILD_ENABLED` flag and has no production routes.
+The existing builder runs on the `kayro-build` Cloudflare Worker. Account sign-in and website publishing
+are separately gated by `ACCOUNTS_ENABLED` and `PUBLISHING_ENABLED`; both default off until their database
+migrations and configuration have been applied.
+
+## Accounts and published websites
+
+Email sign-in links existing browser projects and, when present, that browser's wallet to the account.
+Linked projects and credits can be recovered on another device; existing browser tokens continue to work
+for projects that were not linked. Sign-in requires a configured `RESEND_KEY`. Login links expire after
+15 minutes and can be used once.
+
+The sign-in link opens `build/auth-callback.html`, which loads no analytics or third-party resources and
+removes the token from the address before verification. Sessions use host-only HttpOnly cookies and
+state-changing account requests require the same origin. Browser scripts on the builder's origin still
+have access to authenticated API responses; third-party scripts there remain part of the trust boundary.
+
+Website projects can publish a selected saved version at a stable `/s/{id}` address. Edits remain drafts
+until republished. The owner's Enquiries panel shows messages sent through the published site's built-in
+contact form. The generated site runs in an isolated frame; generated scripts do not run on the published
+site. Tabs, booking, checkout and other generated interactions are previews, not live functionality.
+Only website projects may be published. Review all generated business details before publishing.
+Taking a website offline disables its public page and enquiry submissions; republishing restores the
+same address. Saved versions and previous enquiries remain available to the owner.
+
+Themes must use a literal `tailwind.config` containing only `theme.extend.colors` and `fontFamily`.
+Unsupported expressions are rejected before an existing publication is changed.
 
 ## What it builds
 
@@ -31,8 +55,8 @@ Credits live in a wallet tied to the browser (`src/wallet.js`; token in localSto
 The wallet is created before Checkout and its id rides in the session metadata, so the webhook credits it
 even if the visitor never comes back; the page also claims the session on return. Each session credits once.
 The plan's month rolls over lazily: when it ends, the Worker asks Stripe whether the subscription renewed.
-Prices and allowances are the `PACK_*` and `PLAN_*` vars in `wrangler.toml`. A paid plan is per browser: to
-move it to another device, an admin updates the wallet by hand for now.
+Prices and allowances are the `PACK_*` and `PLAN_*` vars in `wrangler.toml`. Once a wallet is linked to an
+account, that account can use its credits on another device. Wallets are never silently merged.
 
 ## How it fits together
 
@@ -40,6 +64,7 @@ move it to another device, an admin updates the wallet by hand for now.
 kayrointer.com (GitHub Pages)          Cloudflare Worker "kayro-build" (this folder)
   build.html  build/app.js   ──fetch──▶  /api/build/*   Claude (server-side), D1, Stripe, Resend
   build/doc.js build/frame.js            /p/{id}        public share page
+                                          /s/{id}        published website and enquiry form
   index.html (hero box, nav link: shown only when /api/build/config says enabled)
 ```
 
@@ -54,6 +79,8 @@ kayrointer.com (GitHub Pages)          Cloudflare Worker "kayro-build" (this fol
   pages and large edits on `claude-opus-5-5` (fast mode, server-side refusal fallback), small edits on
   Haiku. System prompts are cached. Every call's tokens and cost go to `ai_calls`.
 - **`src/index.js`**: routes, SSE streams, versions, shares, leads, Stripe Checkout and webhook.
+- **`src/account.js`**: one-use email links, sessions and project/wallet ownership.
+- **`src/publish.js`**: published versions, trusted contact form and project-scoped enquiries.
 - **`src/limits.js`**: Turnstile then a signed 24 h pass, per-IP and per-device daily limits, the daily
   spend cap.
 
@@ -94,8 +121,12 @@ cd build-worker
 npm install
 cp .dev.vars.example .dev.vars        # KB_MOCK=1: a built-in sample page, no Claude calls, no cost
 npm run db:init                       # local D1 tables
-npm run dev                           # http://127.0.0.1:8798/build
+npm run dev -- --host 127.0.0.1:8798 --upstream-protocol http
 ```
+
+Open `http://127.0.0.1:8798/build`. The host options keep local cookie sign-in and origin checks on
+the local address instead of the production route. For local email sign-in, also set
+`ACCOUNT_ORIGIN=http://127.0.0.1:8798` in `.dev.vars`.
 
 With `KB_MOCK=0` and an `ANTHROPIC_API_KEY` in `.dev.vars`, it calls Claude for real.
 `?admin=<ADMIN_TOKEN>` once in the browser skips the visitor limits (stored in that browser).
@@ -106,6 +137,9 @@ With `KB_MOCK=0` and an `ANTHROPIC_API_KEY` in `.dev.vars`, it calls Claude for 
 |---|---|---|
 | `BUILD_ENABLED` | var | `1` turns the builder on. Off: `/build` says "opens soon" and the homepage hooks stay hidden. |
 | `SELF_SERVE_ENABLED` | var | `1` sends "Build it yourself" to a Stripe subscription; `0` collects early-access emails. |
+| `ACCOUNTS_ENABLED` | var | `1` enables email accounts after `account-schema.sql` and Resend are configured. |
+| `PUBLISHING_ENABLED` | var | `1` enables publishing after `publication-schema.sql` and the `/s/*` route are configured. |
+| `ACCOUNT_ORIGIN` | var | Optional canonical origin used for sign-in links; otherwise `SITE_URL`. |
 | `MODEL_STRONG`, `MODEL_FAST` | var | `claude-opus-5-5`, `claude-haiku-5-5` |
 | `GEN_EFFORT`, `EDIT_EFFORT` | var | effort for the strong model (`low` by default, for speed) |
 | `STRONG_FAST_MODE` | var | `1`: fast mode on the strong model (about 2.5x faster output, 2x price) |
@@ -125,8 +159,8 @@ With `KB_MOCK=0` and an `ANTHROPIC_API_KEY` in `.dev.vars`, it calls Claude for 
 ## Tests
 
 ```bash
-npm run test:unit                     # document model, parser, ops, sanitiser (no server needed)
-npm run test:flow                     # full flow against the running dev server (38 checks)
+npm run test:unit                     # document, account, publishing and browser-helper tests
+npm run test:flow                     # existing full flow against the running mock dev server
 ```
 
 The flow test covers prompt, streamed preview, owner checks, small and large chat edits, a question,
@@ -146,13 +180,20 @@ Redeploy with `npm run site && CLOUDFLARE_ACCOUNT_ID=<account id> wrangler deplo
 
 ## Deploying (only on Omar's go-ahead)
 
+For an existing installation, first review and apply `account-schema.sql` and `publication-schema.sql`
+to the intended database. Confirm the Resend sender, `SITE_URL`/`ACCOUNT_ORIGIN`, route ownership and
+isolated staging resources, then enable the new flags only after testing. The `/s/*` route in
+`wrangler.toml` must point at this Worker for published links to work. A Worker rollback does not undo D1
+changes. The original setup steps below are for a new installation, not an instruction to create another
+production database.
+
 1. `wrangler d1 create kayro_build`, paste the id into `wrangler.toml`, then
    `wrangler d1 execute kayro_build --remote --file=schema.sql`.
 2. `wrangler secret put …` for each secret above.
 3. `npm run site && wrangler deploy`: staging on `kayro-build.<account>.workers.dev` (the whole site plus
    the builder, noindex). `BUILD_ENABLED` stays `0` there until tested; `?admin=` works meanwhile.
-4. Production: merge the branch (GitHub Pages serves `build.html` at `/build`), add the two routes at the
-   bottom of `wrangler.toml` (`kayrointer.com/api/build/*`, `kayrointer.com/p/*`), set `BUILD_ENABLED=1`,
+4. Production: merge the branch (GitHub Pages serves `build.html` at `/build`), configure the routes in
+   `wrangler.toml` (`kayrointer.com/api/build/*`, `kayrointer.com/p/*`, `kayrointer.com/s/*`), set `BUILD_ENABLED=1`,
    `wrangler deploy`. Add the Stripe webhook endpoint `https://kayrointer.com/api/build/stripe-webhook`
    (event `checkout.session.completed`) in the Stripe dashboard.
 

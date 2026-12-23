@@ -1,7 +1,13 @@
 /* Kayro Build: the builder page. Talks to the kayro-build Worker at /api/build/*.
  * Generated pages only ever run inside the sandboxed #frame (allow-scripts allow-forms, no same-origin). */
 import { newDoc, addSection, applyOp, renderPage, page as pageOf, textOf } from './doc.js?v=3';
-import { runtimeSource } from './frame.js?v=3';
+import { runtimeSource } from './frame.js?v=5';
+import { publishedUrl } from './published-url.js?v=1';
+import { consumeLoginLink } from './login-link.js?v=1';
+import { projectClaimHeaders, accountOnlyHeaders } from './account-headers.js?v=1';
+import { rememberPurchasedWallet } from './wallet-state.js?v=1';
+import { canSkipPass } from './pass-policy.js?v=1';
+import { createIdentityMonitor } from './account-identity.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -19,6 +25,10 @@ const S = {
   pass: null,
   admin: null,
   project: null,        // { id, owner, title }
+  published: null,
+  account: null,
+  claimedProjects: new Set(),
+  pendingClaims: [],
   doc: null,
   plan: null,
   pageSlug: 'home',
@@ -42,20 +52,40 @@ const S = {
 
 /* ---------- boot ---------- */
 
+const seenLoginLinks = new Set();
+const pendingLoginLinks = [];
+let accountReady = false;
+let processingLogin = false;
+const revalidateAccount = createIdentityMonitor({
+  read: async () => {
+    if (!accountReady || !S.cfg?.features?.accounts) return S.account;
+    try { return (await api('account', { owner: null })).account; }
+    catch (err) { if (err.status === 401) return null; throw err; }
+  },
+  current: () => S.account,
+  transition: applyAccountTransition,
+});
+
 init();
 
 async function init() {
+  queueLoginLink();
+  window.addEventListener('hashchange', queueLoginLink);
   S.fp = store.get('kb_fp', null);
   if (!S.fp) { S.fp = crypto.getRandomValues(new Uint32Array(4)).join('').slice(0, 32); store.set('kb_fp', S.fp); }
   S.pass = store.sget('kb_pass');
   S.wallet = store.get('kb_wallet', null);
+  store.set('kb_account', null); // Remove bearer credentials from older versions.
   const params = new URLSearchParams(location.search);
+  const loginStatus = params.get('kb-login');
+  if (loginStatus) { params.delete('kb-login'); history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`); }
   if (params.get('admin')) { store.set('kb_admin', params.get('admin')); params.delete('admin'); history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}${location.hash}`); }
   S.admin = store.get('kb_admin', null);
 
   wireHome();
   wireStudio();
   wireDialogs();
+  wireAccount();
   wireNetwork();
 
   try { S.cfg = await api('config'); } catch { S.cfg = { enabled: false, limits: { gens: 3, edits: 10 } }; }
@@ -65,6 +95,14 @@ async function init() {
     $$('.chip').forEach((x) => { x.disabled = true; });
     return;
   }
+  const features = S.cfg.features || {};
+  $('#account-home').hidden = $('#account-studio').hidden = !features.accounts;
+  $('#publish-btn').hidden = $('#enquiries-btn').hidden = !features.publishing;
+  if (features.accounts && !pendingLoginLinks.length) await restoreAccount(null);
+  accountReady = true;
+  await processLoginLinks();
+  if (loginStatus === 'success' && S.account) toast('Signed in. Your projects are ready.', 5000);
+  else if (loginStatus === 'failure') toast('That sign-in link could not be used. Please request a new one.', 7000);
   showRecent();
 
   const pid = params.get('project');
@@ -72,7 +110,7 @@ async function init() {
   if (pid) {
     const mine = myProjects().find((p) => p.id === pid);
     if (mine) await openProject(mine);
-    else toast('That preview was made in another browser. Start a new one here.');
+    else toast('Project not found here. Sign in to open projects from another device.');
   } else if (from) {
     // came from a share page's "Make this real"
     const mine = myProjects().find((p) => p.share === from);
@@ -90,7 +128,7 @@ async function init() {
     history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
     if (paid === 'cancelled') toast('Payment cancelled. Nothing was charged.', 5000);
     else if (paid === 'stub') toast('Payments are not connected here: that was a test of the flow.', 6000);
-    else if (sid && S.wallet) {
+    else if (sid && (S.wallet || S.account)) {
       try {
         const r = await api('claim', { method: 'POST', body: { session_id: sid } });
         S.walletView = r.wallet;
@@ -122,8 +160,15 @@ class ApiError extends Error {
   constructor(status, e) { super(e?.message || `HTTP ${status}`); this.status = status; this.code = e?.code || 'http'; this.usage = e?.usage; this.kind = e?.kind; this.wallet = e?.wallet; }
 }
 
-async function api(path, { method = 'GET', body } = {}) {
-  const r = await fetch(API + path, { method, headers: headers(), body: body ? JSON.stringify(body) : undefined });
+async function api(path, { method = 'GET', body, owner, omitWallet = false } = {}) {
+  if (/^(project\/|claim$|plan\/cancel$)/.test(path)) {
+    const projectId = S.project?.id;
+    await revalidateAccount();
+    if (projectId && !S.project && path.startsWith('project/')) throw new Error('This project is not available to the current account.');
+  }
+  const h = omitWallet ? projectClaimHeaders(headers()) : headers();
+  if (owner !== undefined) { if (owner) h['x-kb-owner'] = owner; else delete h['x-kb-owner']; }
+  const r = await fetch(API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, data.error);
   return data;
@@ -131,6 +176,7 @@ async function api(path, { method = 'GET', body } = {}) {
 
 /** POST that answers with server-sent events. onEvent(name, data). */
 async function stream(path, body, onEvent, signal) {
+  if (path === 'generate' || path === 'edit') await revalidateAccount();
   const r = await fetch(API + path, { method: 'POST', headers: headers({ accept: 'text/event-stream' }), body: JSON.stringify(body), signal });
   if (!r.ok || !(r.headers.get('content-type') || '').includes('text/event-stream')) {
     const data = await r.json().catch(() => ({}));
@@ -171,8 +217,8 @@ function passValid() {
   return exp && exp > Date.now() + 60_000 && String(S.pass).split('.')[1] === S.fp;
 }
 
-function ensurePass() {
-  if (passValid() || S.admin) return Promise.resolve();
+function ensurePass({ requireHuman = false } = {}) {
+  if (canSkipPass(passValid(), S.admin, requireHuman)) return Promise.resolve();
   if (passing) return passing;
   passing = (async () => {
     let tok = '';
@@ -245,15 +291,213 @@ function wireHome() {
   $$('.chip').forEach((c) => c.addEventListener('click', () => { ta.value = c.dataset.p; startBuild(c.dataset.p, { chip: c.textContent }); }));
 }
 
-function myProjects() { return store.get('kb_projects', []); }
+function allProjects() { return store.get('kb_projects', []); }
+function myProjects() { return allProjects().filter((p) => p.owner || (S.account && p.account === S.account.email)); }
 function rememberProject(p) {
-  const list = myProjects().filter((x) => x.id !== p.id);
-  list.unshift({ id: p.id, owner: p.owner, title: p.title || 'Untitled', share: p.share || null, at: Date.now() });
-  store.set('kb_projects', list.slice(0, 20));
+  const list = allProjects().filter((x) => x.id !== p.id);
+  const old = allProjects().find((x) => x.id === p.id);
+  list.unshift({ id: p.id, owner: p.owner || old?.owner || null, account: S.account?.email || old?.account || null, title: p.title || 'Untitled', share: p.share || old?.share || null, at: Date.now() });
+  store.set('kb_projects', list);
+}
+
+/* ---------- accounts ---------- */
+
+async function applyAccountTransition(previous, next) {
+  await Promise.allSettled(S.pendingClaims);
+  S.account = next;
+  S.claimedProjects.clear();
+  S.walletView = null; sizeLeft(); accountUI(); showRecent();
+  const project = S.project;
+  if (project && !project.owner) {
+    let accessible = false;
+    if (next) {
+      try { accessible = (await fetch(API + `project/${project.id}`, { headers: accountOnlyHeaders() })).ok; }
+      catch { /* Do not retain another account's project without confirming access. */ }
+    }
+    if (!accessible && S.project === project) clearAccountProject();
+  }
+  const inbox = $('#dlg-enquiries');
+  if (inbox.open) inbox.close();
+  $('#enquiries-list').replaceChildren();
+  if (next) {
+    try { await syncProjects(); }
+    catch { toast('Signed in, but projects could not be loaded. Please try again.', 7000); }
+  }
+  await refreshWallet();
+}
+
+function queueLoginLink() {
+  const token = consumeLoginLink(location, history, seenLoginLinks);
+  if (!token) return;
+  pendingLoginLinks.push(token);
+  if (accountReady) processLoginLinks();
+}
+
+async function processLoginLinks() {
+  if (processingLogin) return;
+  processingLogin = true;
+  try {
+    while (pendingLoginLinks.length) {
+      const token = pendingLoginLinks.shift();
+      if (!S.cfg?.features?.accounts) { toast('Account sign-in is not available right now.', 6000); continue; }
+      await restoreAccount(token);
+    }
+  } finally { processingLogin = false; }
+}
+
+function clearAccountProject() {
+  if (S.abort) S.abort.abort();
+  S.project = null; S.doc = null; S.plan = null; S.published = null; S.versions = []; S.headN = 0; S.firstPrompt = '';
+  S.queue = []; S.selection = null; S.mount++;
+  $('#log').replaceChildren();
+  const frame = $('#frame'); if (frame) frame.removeAttribute('srcdoc');
+  history.replaceState(null, '', '/build'); showHome();
+}
+
+function accountUI() {
+  const signedIn = Boolean(S.account);
+  $('#account-signed-out').hidden = signedIn;
+  $('#account-signed-in').hidden = !signedIn;
+  $('#account-who').textContent = signedIn ? `Signed in as ${S.account.email}` : '';
+  $('#account-home').textContent = signedIn ? 'Account' : 'Sign in';
+  $('#account-studio').textContent = signedIn ? 'Account' : 'Sign in';
+}
+
+async function syncProjects() {
+  const errors = [];
+  if (S.wallet) {
+    try {
+      const email = S.account?.email;
+      const claim = await trackAccountOperation(api('account/claim', { method: 'POST', body: { expected_account: email }, owner: null }));
+      if (!claim.wallet_claimed || !email || claim.account?.email !== email || S.account?.email !== email) throw new Error('Could not confirm which account received this wallet.');
+      S.wallet = null; store.set('kb_wallet', null);
+    }
+    catch (err) { errors.push(err.message); }
+  }
+  for (const p of myProjects()) {
+    if (!p.owner) continue;
+    try { await claimProject(p); }
+    catch (err) { errors.push(err.message); }
+  }
+  const result = await api('account/projects', { owner: null });
+  const local = allProjects();
+  for (const p of result.projects || []) {
+    const old = local.find((x) => x.id === p.id);
+    if (!old) local.push({ id: p.id, title: p.title || 'Untitled', owner: null, account: S.account.email, share: null, at: p.updated_at || 0 });
+    else { old.account = S.account.email; if (p.title) old.title = p.title; }
+  }
+  store.set('kb_projects', local);
+  showRecent();
+  if (errors.length) toast(`Could not link some items: ${errors[0]}`, 9000);
+  return errors.length === 0;
+}
+
+function claimProject(p) {
+  const email = S.account?.email;
+  const promise = api('account/claim', { method: 'POST', body: { project: p.id, expected_account: email }, owner: p.owner, omitWallet: true })
+    .then((result) => {
+      if (!result.claimed || !email || result.account?.email !== email || S.account?.email !== email) throw new Error('Could not confirm which account received this project.');
+      S.claimedProjects.add(p.id);
+      store.set('kb_projects', allProjects().map((item) => item.id === p.id && item.owner === p.owner ? { ...item, owner: null, account: S.account.email } : item));
+      if (S.project?.id === p.id && S.project.owner === p.owner) S.project.owner = null;
+    });
+  return trackAccountOperation(promise);
+}
+
+function trackAccountOperation(promise) {
+  S.pendingClaims.push(promise);
+  promise.finally(() => { S.pendingClaims = S.pendingClaims.filter((item) => item !== promise); }).catch(() => {});
+  return promise;
+}
+
+async function restoreAccount(loginToken) {
+  try {
+    if (loginToken) {
+      const result = await api('account/verify', { method: 'POST', body: { token: loginToken }, owner: null });
+      const changedAccount = S.account && S.account.email !== result.account.email;
+      if (changedAccount) {
+        await Promise.allSettled(S.pendingClaims);
+        const projectId = S.project?.id;
+        if (projectId) {
+          const h = accountOnlyHeaders();
+          let accessible = false;
+          try { accessible = (await fetch(API + `project/${projectId}`, { headers: h })).ok; } catch { /* close if access cannot be confirmed */ }
+          if (!accessible && S.project?.id === projectId) clearAccountProject();
+        }
+        S.claimedProjects.clear();
+      }
+      S.account = result.account;
+      S.walletView = null; sizeLeft();
+      if ($('#dlg-account').open) $('#dlg-account').close();
+    } else {
+      const result = await api('account', { owner: null });
+      S.account = result.account;
+    }
+  } catch (err) {
+    if (!loginToken && (err.status === 401 || err.status === 403)) {
+      S.account = null; accountUI();
+      if (err.status === 401) return;
+    }
+    toast(loginToken ? 'That sign-in link could not be used. Please request a new one.' : 'Could not load your account. Please try again.', 7000);
+    return;
+  }
+  accountUI();
+  showRecent();
+  if (S.account) {
+    try { const synced = await syncProjects(); if (loginToken && synced) toast('Signed in. Your projects are ready.', 5000); }
+    catch { toast('Signed in, but projects could not be loaded. Please try again.', 7000); }
+  }
+  await refreshWallet();
+}
+
+async function refreshWallet() {
+  S.walletView = null;
+  try { S.walletView = (await api('wallet')).wallet; } catch { /* Keep stale credits out of the UI. */ }
+  sizeLeft();
+}
+
+async function openAccount() {
+  try { await revalidateAccount(); } catch { toast('Could not confirm your account. Please try again.'); return; }
+  $('#account-message').textContent = ''; accountUI(); $('#dlg-account').showModal();
+}
+
+function wireAccount() {
+  const checkAccount = () => { if (document.visibilityState === 'visible') revalidateAccount().catch(() => {}); };
+  window.addEventListener('focus', checkAccount);
+  document.addEventListener('visibilitychange', checkAccount);
+  $('#account-home').addEventListener('click', openAccount);
+  $('#account-studio').addEventListener('click', openAccount);
+  $('#account-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = $('#account-form button'); button.disabled = true;
+    try {
+      await ensurePass({ requireHuman: true });
+      await api('account/request', { method: 'POST', body: { email: $('#account-email').value.trim(), fp: S.fp }, owner: null });
+      $('#account-message').textContent = 'Check your email for your sign-in link.';
+    } catch (err) { $('#account-message').textContent = err.message; }
+    finally { button.disabled = false; }
+  });
+  $('#account-logout').addEventListener('click', async () => {
+    try { await revalidateAccount(); } catch { $('#account-message').textContent = 'Could not confirm your account. Please try again.'; return; }
+    if (!S.account) { $('#dlg-account').close(); accountUI(); return; }
+    await Promise.allSettled(S.pendingClaims);
+    try { await api('account/logout', { method: 'POST', owner: null }); }
+    catch (err) { $('#account-message').textContent = err.message; return; }
+    const closeProject = S.project && (!S.project.owner || S.claimedProjects.has(S.project.id));
+    store.set('kb_projects', allProjects().map((p) => S.claimedProjects.has(p.id) ? { ...p, owner: null, account: S.account.email } : p));
+    S.claimedProjects.clear();
+    S.account = null; S.walletView = null; sizeLeft(); accountUI();
+    $('#dlg-account').close();
+    if (closeProject) {
+      clearAccountProject();
+    } else showRecent();
+    await refreshWallet();
+    toast('Signed out.');
+  });
 }
 
 function showRecent() {
-  const list = myProjects().slice(0, 3);
+  const list = myProjects();
   const el = $('#recent');
   if (!list.length) { el.hidden = true; return; }
   el.innerHTML = '<span>Continue where you left off:</span>';
@@ -468,6 +712,7 @@ window.addEventListener('message', (e) => {
     case 'text': onInlineText(m); break;
     case 'nav': if (S.doc && S.doc.pages.find((p) => p.slug === m.slug)) switchPage(m.slug); break;
     case 'link': toast(/^(mailto:|tel:)/.test(m.href) ? 'Contact links work on the finished site.' : 'Links open on the finished site.'); break;
+    case 'contact-preview': toast('Publish your website to receive enquiries through its contact form.', 5000); break;
     case 'error': console.warn('[preview]', m.message); break;
   }
 });
@@ -640,6 +885,7 @@ async function reloadHead() {
   S.doc = info.doc;
   S.versions = info.versions;
   S.headN = info.project.head_n;
+  S.published = info.published || null;
   mountFrame(S.doc, { keepScroll: true });
 }
 
@@ -694,9 +940,13 @@ function paywall(kind, asked = false) {
 async function buy(kind) {
   track('purchase_started', { kind });
   try {
+    await revalidateAccount();
+    const email = S.account?.email || null;
     await ensurePass();
-    const r = await api('buy', { method: 'POST', body: { kind, project: S.project?.id, fp: S.fp } });
-    if (r.token) { S.wallet = r.token; store.set('kb_wallet', r.token); }
+    const r = await trackAccountOperation(api('buy', { method: 'POST', body: { kind, project: S.project?.id, fp: S.fp, expected_account: email } }).then((result) => {
+      rememberPurchasedWallet(S, store, result);
+      return result;
+    }));
     location.href = r.url;
   } catch (err) {
     toast(err.code === 'has_plan' ? 'This browser is already on the plan.' : err.message || 'Could not start the payment.', 5000);
@@ -717,7 +967,7 @@ function planCard() {
       tone: 'warn', title: 'Cancel your plan?', text: `You keep it until ${date}, then it stops and nothing more is charged.`,
       actions: [{ label: 'Yes, cancel', primary: true, onClick: async () => {
         try {
-          const r = await api('plan/cancel', { method: 'POST', body: {} });
+          const r = await api('plan/cancel', { method: 'POST', body: { expected_account: S.account?.email || null } });
           S.walletView = r.wallet;
           sizeLeft();
           track('plan_canceled', {});
@@ -732,13 +982,15 @@ async function startBuild(prompt, { chip } = {}) {
   if (S.busy) return;
   $('#home-err').textContent = '';
   if (!navigator.onLine) { $('#home-err').textContent = 'You are offline. Connect and try again.'; return; }
+  try { await revalidateAccount(); } catch { $('#home-err').textContent = 'Could not confirm your account. Please try again.'; return; }
+  if (S.busy) return;
   track('prompt_submitted', { length: prompt.length, chip: chip || null });
   setBusy(true);
   const passReady = ensurePass();
 
   // fresh studio
   history.pushState(null, '', '/build');
-  S.project = null; S.doc = null; S.plan = null; S.pageSlug = 'home'; S.headN = 0; S.versions = []; S.firstPrompt = prompt; S.service = 'website';
+  S.project = null; S.published = null; S.doc = null; S.plan = null; S.pageSlug = 'home'; S.headN = 0; S.versions = []; S.firstPrompt = prompt; S.service = 'website';
   $('#log').innerHTML = '';
   $('#hist-label').textContent = 'v0';
   setInspect(false);
@@ -768,6 +1020,9 @@ async function startBuild(prompt, { chip } = {}) {
         case 'project':
           S.project = { id: d.id, owner: d.owner, title: '' };
           rememberProject(S.project);
+          revalidateAccount().then(() => {
+            if (S.account && S.project?.id === d.id && S.project.owner === d.owner) return claimProject({ id: d.id, owner: d.owner });
+          }).catch((err) => toast(`Could not add project to your account: ${err.message}`, 8000));
           history.replaceState(null, '', `/build?project=${d.id}`);
           break;
         case 'step': rail(true, d.text); break;
@@ -808,7 +1063,7 @@ async function startBuild(prompt, { chip } = {}) {
           break;
         case 'audit':
           wait.remove();
-          store.set('kb_projects', myProjects().filter((x) => x.id !== S.project?.id));
+          store.set('kb_projects', allProjects().filter((x) => x.id !== S.project?.id));
           S.project = null;
           card({ title: 'That’s a website audit', text: d.message, actions: [{ label: 'Get an audit', primary: true, onClick: () => { location.href = '/audit'; } }, { label: 'Build something new', onClick: () => { showHome(); $('#prompt').focus(); } }] });
           $('#empty').hidden = false;
@@ -874,6 +1129,8 @@ async function sendEdit(text) {
   if (S.busy || !text) return;
   if (!S.project || !S.headN) { startBuild(text); return; }
   if (!navigator.onLine) { toast('You are offline.'); return; }
+  try { await revalidateAccount(); } catch { toast('Could not confirm your account. Please try again.'); return; }
+  if (S.busy || !S.project || !S.headN) return;
   const sel = S.selection;
   say('user', text, { ctx: sel ? `${sel.label || sel.section} · ${sel.what}` : '' });
   $('#msg').value = '';
@@ -942,6 +1199,7 @@ async function sendEdit(text) {
 
 async function openProject(p) {
   S.project = { id: p.id, owner: p.owner, title: p.title, share: p.share };
+  S.published = null;
   showStudio();
   setTitle(p.title || 'Loading…');
   $('#log').innerHTML = '';
@@ -951,6 +1209,7 @@ async function openProject(p) {
     S.doc = info.doc;
     S.versions = info.versions;
     S.headN = info.project.head_n;
+    S.published = info.published || null;
     S.firstPrompt = info.project.prompt;
     S.bizName = info.project.business_name;
     S.service = info.project.service || 'website';
@@ -963,9 +1222,8 @@ async function openProject(p) {
     ensurePass().then(refreshUsage).catch(() => {});
   } catch (err) {
     if (err.status === 403 || err.status === 404) {
-      store.set('kb_projects', myProjects().filter((x) => x.id !== p.id));
       showHome();
-      toast('That preview is no longer available here.');
+      toast(err.status === 403 ? 'Sign in to the account that owns this project, or use its original browser.' : 'That preview is no longer available.');
     } else {
       handleCallError(err, () => openProject(p));
     }
@@ -999,6 +1257,8 @@ function wireStudio() {
     if (e.key === 'Escape') { if (!$('#hist').hidden) closeHistory(); else if (S.inspect) setInspect(false); }
   });
   $('#share-btn').addEventListener('click', openShare);
+  $('#publish-btn').addEventListener('click', openPublish);
+  $('#enquiries-btn').addEventListener('click', openEnquiries);
   $('#full-btn').addEventListener('click', fullScreen);
   $('#pages').addEventListener('change', (e) => switchPage(e.target.value));
   $$('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -1013,6 +1273,55 @@ function wireStudio() {
     const mine = myProjects().find((p) => p.id === pid);
     if (mine && mine.id !== S.project?.id) openProject(mine);
   });
+}
+
+/* ---------- published website and enquiries ---------- */
+
+function renderPublished() {
+  const published = S.published;
+  const url = published && publishedUrl(published.id, location.origin);
+  const active = !!published && published.active !== false;
+  const current = published && published.n === S.headN;
+  $('#publish-status').textContent = !published ? 'Publish this version to give your customers a website link.'
+    : !active ? 'Your website is offline. Your drafts and enquiries are saved.'
+    : current ? `Version ${published.n} is published.`
+      : `Version ${published.n} is published. Your latest changes are still a draft.`;
+  $('#publish-confirm').textContent = active ? 'Publish latest version' : 'Publish website';
+  $('#publish-confirm').disabled = !S.headN || S.busy;
+  $('#unpublish-confirm').hidden = !active;
+  $('#unpublish-confirm').disabled = S.busy;
+  $('#publish-link-wrap').hidden = !url || !active;
+  if (url) { $('#publish-url').value = url; $('#publish-open').href = url; }
+  else if (published) $('#publish-error').textContent = 'The published link could not be displayed. Please try publishing again.';
+}
+
+function openPublish() {
+  if (!S.project || !S.headN) { toast('Build a preview first.'); return; }
+  $('#publish-error').textContent = '';
+  renderPublished();
+  $('#dlg-publish').showModal();
+}
+
+async function openEnquiries() {
+  if (!S.project || !S.headN) { toast('Build a preview first.'); return; }
+  const projectId = S.project.id;
+  const list = $('#enquiries-list');
+  list.textContent = 'Loading enquiries…';
+  $('#dlg-enquiries').showModal();
+  try {
+    const result = await api(`project/${projectId}/enquiries`);
+    if (S.project?.id !== projectId) return;
+    list.replaceChildren();
+    if (!result.enquiries?.length) { list.textContent = 'No enquiries yet.'; return; }
+    for (const enquiry of result.enquiries) {
+      const card = document.createElement('article'); card.className = 'enquiry';
+      const name = document.createElement('strong'); name.textContent = enquiry.name || 'Website visitor'; card.appendChild(name);
+      const date = document.createElement('time'); date.dateTime = new Date(enquiry.created_at).toISOString(); date.textContent = new Date(enquiry.created_at).toLocaleString(); card.appendChild(date);
+      const contact = document.createElement('div'); contact.className = 'contact'; contact.textContent = [enquiry.email, enquiry.phone].filter(Boolean).join(' · '); card.appendChild(contact);
+      const message = document.createElement('p'); message.textContent = enquiry.message || ''; card.appendChild(message);
+      list.appendChild(card);
+    }
+  } catch (err) { if (S.project?.id === projectId) list.textContent = err.message; }
 }
 
 async function fullScreen() {
@@ -1080,6 +1389,38 @@ function invalid(input, on) { input.setAttribute('aria-invalid', on ? 'true' : '
 const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
 
 function wireDialogs() {
+  $('#unpublish-confirm').addEventListener('click', async () => {
+    if (!S.project || !S.published || S.published.active === false || S.busy) return;
+    if (!window.confirm('Take your website offline? Visitors will no longer be able to open it or send enquiries. Your drafts and existing enquiries will remain.')) return;
+    const projectId = S.project.id;
+    const button = $('#unpublish-confirm'); button.disabled = true; $('#publish-confirm').disabled = true; $('#publish-error').textContent = '';
+    try {
+      const published = await api(`project/${projectId}/unpublish`, { method: 'POST' });
+      if (S.project?.id !== projectId) return;
+      S.published = published;
+      renderPublished();
+      toast('Your website is offline.');
+    } catch (err) { $('#publish-error').textContent = err.message; }
+    finally { if (S.project?.id === projectId) { button.disabled = false; $('#publish-confirm').disabled = false; } }
+  });
+  $('#publish-confirm').addEventListener('click', async () => {
+    if (!S.project || !S.headN || S.busy) return;
+    const projectId = S.project.id; const version = S.headN;
+    const button = $('#publish-confirm'); button.disabled = true; $('#publish-error').textContent = '';
+    try {
+      const published = await api(`project/${projectId}/publish`, { method: 'POST', body: { n: version } });
+      if (S.project?.id !== projectId) return;
+      if (!publishedUrl(published.id, location.origin)) throw new Error('The published link could not be displayed. Please try again.');
+      S.published = published;
+      renderPublished();
+      toast('Your website is published.');
+    } catch (err) { $('#publish-error').textContent = err.message; }
+    finally { if (S.project?.id === projectId) button.disabled = false; }
+  });
+  $('#publish-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#publish-url').value); toast('Link copied'); }
+    catch { $('#publish-url').select(); toast('Press Ctrl+C or Cmd+C to copy'); }
+  });
   $$('[data-go]').forEach((b) => b.addEventListener('click', () => step(b.dataset.go)));
   $('#share-copy').addEventListener('click', async () => {
     const v = $('#share-url').value;

@@ -7,6 +7,7 @@
  * Each Checkout session credits once (the purchases table is keyed by session id). */
 import { sha256, token, rid } from './util.js';
 import { getSubscription, cancelSubscription, stripeReady } from './pay.js';
+import { accountFrom, accountWallet } from './account.js';
 
 export function offers(env) {
   return {
@@ -16,6 +17,7 @@ export function offers(env) {
 }
 
 export async function walletFrom(env, request) {
+  if (env.ACCOUNTS_ENABLED === '1' && await accountFrom(env, request)) return accountWallet(env, request);
   const t = request.headers.get('x-kb-wallet') || '';
   if (t.length < 20 || t.length > 100) return null;
   return env.DB.prepare('SELECT * FROM wallets WHERE token_hash = ?').bind(await sha256(t)).first();

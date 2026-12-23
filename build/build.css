@@ -195,6 +195,13 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .dlg-actions{display:flex;flex-wrap:wrap;gap:10px}
 .copy-row{display:flex;gap:8px}
 .copy-row input{flex:1;min-width:0}
+#account-form{display:grid;gap:10px;margin-top:14px}
+#account-form button{justify-self:start}
+#publish-link-wrap{margin:16px 0;gap:8px}
+#enquiries-list{display:grid;gap:12px;margin-top:16px}
+.enquiry{border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:5px;overflow-wrap:anywhere}
+.enquiry time,.enquiry .contact{color:var(--mute);font-size:13px}
+.enquiry p{white-space:pre-wrap;margin:4px 0 0}
 .save-form{padding-top:16px;border-top:1px solid var(--line)}
 .done-ic{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:var(--ok-bg);color:var(--ok)}
 

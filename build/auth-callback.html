@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Signing in · Kayro Build</title>
+<script>
+(function () {
+  // Fragments stay on this page and are removed before making any request.
+  var value = new URLSearchParams(location.hash.slice(1)).get('kb-login') || '';
+  history.replaceState(null, '', location.pathname);
+  function finish(status) { location.replace('/build?kb-login=' + status); }
+  if (!/^[A-Za-z0-9_-]{20,128}$/.test(value)) { finish('failure'); return; }
+  var controller = new AbortController();
+  var timer = setTimeout(function () { controller.abort(); }, 15000);
+  fetch('/api/build/account/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    body: JSON.stringify({ token: value }),
+    signal: controller.signal
+  }).then(function (response) { finish(response.ok ? 'success' : 'failure'); }, function () {
+    finish('failure');
+  }).finally(function () { clearTimeout(timer); value = ''; });
+})();
+</script>
+<style>
+  body { min-height: 100vh; margin: 0; display: grid; place-items: center; background: #f7f9fc; color: #17233a; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 26rem; padding: 2rem; text-align: center; }
+  h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  p { color: #526072; }
+</style>
+</head>
+<body><main><h1>Signing you in</h1><p>Please wait while we open Kayro Build.</p><noscript>JavaScript is needed to complete sign-in. Please enable it and open your email link again.</noscript></main></body>
+</html>

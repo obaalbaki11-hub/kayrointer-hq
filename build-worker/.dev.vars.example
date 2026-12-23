@@ -1,5 +1,9 @@
 # Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
 BUILD_ENABLED=1
+# Local website publishing. Email accounts stay off until a Resend sender/key is configured.
+PUBLISHING_ENABLED=1
+ACCOUNTS_ENABLED=0
+ACCOUNT_ORIGIN=http://127.0.0.1:8798
 # 1 = built-in sample page, no Claude calls (free). 0 = real Claude calls (needs ANTHROPIC_API_KEY).
 KB_MOCK=1
 ANTHROPIC_API_KEY=
@@ -10,7 +14,7 @@ PASS_SECRET=local-dev-pass-secret-change-me
 IP_SALT=local-dev-salt-change-me
 # Stripe TEST mode keys only (sk_test_..., whsec_... from `stripe listen`). Leave empty for the stub.
 STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
+STRIPE_WEBHOOK_SECRET=whsec_local_test_only
 STRIPE_PRICE_SELF_SERVE=
 RESEND_KEY=
 ADMIN_TOKEN=local-admin

@@ -14,6 +14,7 @@ workers_dev = true
 routes = [
   { pattern = "kayrointer.com/api/build/*", zone_name = "kayrointer.com" },
   { pattern = "kayrointer.com/p/*", zone_name = "kayrointer.com" },
+  { pattern = "kayrointer.com/s/*", zone_name = "kayrointer.com" },
 ]
 
 # The site files are copied into ./public by `npm run site` (scripts/copy-site.mjs).
@@ -21,7 +22,7 @@ routes = [
 [assets]
 directory = "./public"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/p/*"]
+run_worker_first = ["/api/*", "/p/*", "/s/*"]
 
 [[d1_databases]]
 binding = "DB"

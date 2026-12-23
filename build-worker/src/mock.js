@@ -171,37 +171,13 @@ const PAGE = `<!--kb:meta {"title":"Kestrel Auto Care · Al Quoz, Dubai","lang":
 <!--/kb:section-->
 <!--kb:section id="booking" label="Booking"-->
 <section id="booking" class="py-14 md:py-24 bg-ink text-white">
-  <div class="max-w-6xl mx-auto px-5 sm:px-8 grid lg:grid-cols-2 gap-12">
-    <div>
-      <h2 class="font-display text-3xl md:text-4xl font-bold tracking-tight">Pick a time that suits you</h2>
-      <p class="mt-3 text-white/70 max-w-md">Drop the car before work or let us collect it. You get a text with photos and a price before any extra work.</p>
-      <ul class="mt-8 space-y-4 text-white/85">
-        <li class="flex gap-3"><svg aria-hidden="true" class="mt-0.5 flex-none text-accent" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>Free pickup between Marina and Downtown</li>
-        <li class="flex gap-3"><svg aria-hidden="true" class="mt-0.5 flex-none text-accent" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>12-month warranty on parts and labour</li>
-        <li class="flex gap-3"><svg aria-hidden="true" class="mt-0.5 flex-none text-accent" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg>Pay at pickup, card or cash</li>
-      </ul>
-    </div>
-    <form class="rounded-2xl bg-white text-ink p-6 sm:p-8" novalidate>
-      <div data-step="form" class="space-y-5">
-        <div><label for="bk-service" class="text-sm font-semibold">Service</label>
-          <select id="bk-service" class="mt-2 w-full min-h-[46px] rounded-lg border border-line px-3 bg-white"><option>Oil and filter · AED 249</option><option selected>Major service · AED 899</option><option>AC regas · AED 199</option><option>Diagnostics · AED 150</option></select></div>
-        <fieldset><legend class="text-sm font-semibold">Day</legend><div class="mt-2 grid grid-cols-4 gap-2" data-group="day">
-          <button type="button" class="slot min-h-[46px] rounded-lg border border-line text-sm font-medium" aria-pressed="true">Mon 13</button><button type="button" class="slot min-h-[46px] rounded-lg border border-line text-sm font-medium" aria-pressed="false">Tue 14</button><button type="button" class="slot min-h-[46px] rounded-lg border border-line text-sm font-medium" aria-pressed="false">Wed 15</button><button type="button" class="slot min-h-[46px] rounded-lg border border-line text-sm font-medium" aria-pressed="false">Thu 16</button></div></fieldset>
-        <fieldset><legend class="text-sm font-semibold">Drop-off</legend><div class="mt-2 grid grid-cols-3 gap-2" data-group="time">
-          <button type="button" class="slot min-h-[46px] rounded-lg border border-line text-sm font-medium" aria-pressed="true">8:30 am</button><button type="button" class="slot min-h-[46px] rounded-lg border border-line text-sm font-medium" aria-pressed="false">11:00 am</button><button type="button" class="slot min-h-[46px] rounded-lg border border-line text-sm font-medium" aria-pressed="false">2:30 pm</button></div></fieldset>
-        <div class="grid sm:grid-cols-2 gap-4">
-          <div><label for="bk-name" class="text-sm font-semibold">Name</label><input id="bk-name" required class="mt-2 w-full min-h-[46px] rounded-lg border border-line px-3" autocomplete="name"><p class="err mt-1 text-sm text-red-600" hidden>Add your name.</p></div>
-          <div><label for="bk-phone" class="text-sm font-semibold">Mobile</label><input id="bk-phone" required inputmode="tel" placeholder="05X XXX XXXX" class="mt-2 w-full min-h-[46px] rounded-lg border border-line px-3"><p class="err mt-1 text-sm text-red-600" hidden>Use a UAE mobile, like 050 123 4567.</p></div>
-        </div>
-        <button type="submit" class="w-full min-h-[50px] rounded-lg bg-accent text-white font-semibold hover:bg-accent-dark">Confirm booking</button>
-      </div>
-      <div data-step="done" hidden class="text-center py-8" aria-live="polite">
-        <div class="mx-auto w-12 h-12 grid place-items-center rounded-full bg-emerald-50 text-emerald-600"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></div>
-        <p class="mt-4 font-display text-2xl font-bold">You're booked in</p><p class="mt-2 text-muted" data-summary></p>
-      </div>
-    </form>
+  <div class="max-w-6xl mx-auto px-5 sm:px-8 grid lg:grid-cols-2 gap-12 items-center">
+    <div><h2 class="font-display text-3xl md:text-4xl font-bold tracking-tight">Ask about a service</h2>
+      <p class="mt-3 text-white/70 max-w-md">Tell us what your car needs and we will get back to you about availability.</p></div>
+    <div class="rounded-2xl bg-white text-ink p-6 sm:p-8"><p class="font-semibold text-lg">Get in touch</p>
+      <p class="mt-2 text-muted">Send an enquiry to discuss the work and arrange a time.</p>
+      <a href="#kb-contact" class="mt-5 inline-flex min-h-[50px] items-center justify-center px-6 rounded-lg bg-accent text-white font-semibold">Contact us</a></div>
   </div>
-  <script>(()=>{const r=document.querySelector('[data-kb-section="booking"]');if(!r)return;r.querySelectorAll('[data-group]').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('.slot');if(!b)return;g.querySelectorAll('.slot').forEach(x=>x.setAttribute('aria-pressed',x===b));}));const f=r.querySelector('form');f.addEventListener('submit',e=>{e.preventDefault();const n=f.querySelector('#bk-name'),p=f.querySelector('#bk-phone');const okN=n.value.trim().length>1,okP=/^(\\+?971|0)?5\\d[\\s-]?\\d{3}[\\s-]?\\d{4}$/.test(p.value.trim());n.nextElementSibling.hidden=okN;p.nextElementSibling.hidden=okP;n.setAttribute('aria-invalid',!okN);p.setAttribute('aria-invalid',!okP);if(!okN||!okP)return;const pick=s=>f.querySelector('[data-group='+s+'] [aria-pressed=true]').textContent;f.querySelector('[data-summary]').textContent=f.querySelector('#bk-service').value.split(' · ')[0]+', '+pick('day')+' at '+pick('time')+'. We will text '+p.value.trim()+' to confirm.';f.querySelector('[data-step=form]').hidden=true;f.querySelector('[data-step=done]').hidden=false;});})();</script>
 </section>
 <!--/kb:section-->
 <!--kb:section id="reviews" label="Reviews"-->
@@ -238,4 +214,4 @@ const PAGE = `<!--kb:meta {"title":"Kestrel Auto Care · Al Quoz, Dubai","lang":
   <div class="border-t border-white/10"><p class="max-w-6xl mx-auto px-5 sm:px-8 py-5 text-xs text-white/50">© 2026 Kestrel Auto Care LLC</p></div>
 </footer>
 <!--/kb:section-->
-<!--kb:say-->I built a booking site for Kestrel Auto Care with fixed prices, a working booking form and reviews. Try asking for a pricing section or a darker theme.<!--/kb:say-->`;
+<!--kb:say-->I built a booking site for Kestrel Auto Care with fixed prices, an enquiry link and example reviews. Try asking for a pricing section or a darker theme.<!--/kb:say-->`;

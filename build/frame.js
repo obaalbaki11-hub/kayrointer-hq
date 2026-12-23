@@ -217,6 +217,7 @@ export function frameRuntime(opts) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a) return;
     var href = a.getAttribute('href') || '';
+    if (href === '#kb-contact' && opts && opts.inspect) { e.preventDefault(); post({ t: 'contact-preview' }); return; }
     if (/^#\/[a-z0-9-]*$/i.test(href)) { e.preventDefault(); post({ t: 'nav', slug: href.slice(2) || 'home' }); return; }
     if (href.charAt(0) === '#') {
       e.preventDefault();

@@ -23,6 +23,8 @@ import { ipHash, cleanFp, isAdmin, verifyTurnstile, issuePass, checkPass, usage,
 import { depositCheckout, walletCheckout, retrieveCheckout, verifyWebhook, sendEmail, leadEmail, stripeReady, stripeTestMode, DEPOSIT } from './pay.js';
 import { offers, walletFrom, createWallet, walletView, canPay, payFrom, creditSession, cancelPlan, refreshPlan } from './wallet.js';
 import { sharePage, notFoundPage, SHARE_CSP } from './share.js';
+import { publish, unpublish, publishedInfo, publishedPage, submitEnquiry, listEnquiries } from './publish.js';
+import { accountRequest, accountVerify, accountInfo, accountLogout, accountProjects, accountClaim, accountOwnsProject, accountFrom, accountWallet, rejectCrossOriginCookieWrite } from './account.js';
 import { rid, token, sha256, json, fail, body, sse, day } from './util.js';
 
 const MAX_DOC = 400_000;
@@ -35,13 +37,28 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     try {
+      if (path.startsWith('/s/')) return env.PUBLISHING_ENABLED === '1' ? await publishedPage(request, env, path.slice(3)) : fail(404, 'not_found', 'Not found');
       if (path.startsWith('/p/')) return await shareRoute(request, env, ctx, path.slice(3));
       if (!path.startsWith('/api/build/')) return env.ASSETS ? env.ASSETS.fetch(request) : fail(404, 'not_found', 'Not found');
       const route = path.slice('/api/build/'.length);
       const admin = isAdmin(env, request);
       if (route === 'config' && request.method === 'GET') return config(env, admin);
       if (route === 'stripe-webhook' && request.method === 'POST') return await webhook(request, env, ctx);
+      const enquiryMatch = request.method === 'POST' && /^public\/([a-z0-9]{6,16})\/enquiry$/.exec(route);
+      if (enquiryMatch && env.PUBLISHING_ENABLED === '1') return await submitEnquiry(request, env, enquiryMatch[1]);
+      if (rejectCrossOriginCookieWrite(request) || (route === 'account/verify' && request.method === 'POST' && request.headers.get('origin') !== url.origin)) return fail(403, 'origin', 'Please retry from Kayro Build.');
       if (env.BUILD_ENABLED !== '1' && !admin) return fail(404, 'disabled', 'Kayro Build is not open yet.');
+
+      if (route === 'account' || route.startsWith('account/')) {
+        if (env.ACCOUNTS_ENABLED !== '1' || !env.RESEND_KEY) return fail(404, 'disabled', 'Email sign-in is not available yet.');
+        if (request.method === 'POST' && route === 'account/request') return await accountRequest(request, env, env.ACCOUNT_ORIGIN || env.SITE_URL || 'https://kayrointer.com');
+        if (request.method === 'POST' && route === 'account/verify') return await accountVerify(request, env);
+        if (request.method === 'POST' && route === 'account/claim') return await accountClaim(request, env);
+        if (request.method === 'POST' && route === 'account/logout') return await accountLogout(request, env);
+        if (request.method === 'GET' && route === 'account') return await accountInfo(request, env);
+        if (request.method === 'GET' && route === 'account/projects') return await accountProjects(request, env);
+        return fail(404, 'not_found', 'Not found');
+      }
 
       if (request.method === 'POST') {
         if (route === 'session') return await session(request, env);
@@ -54,9 +71,13 @@ export default {
         if (route === 'plan/cancel') return await planCancel(request, env);
         if (route === 'event') return await event(request, env);
         let m;
-        if ((m = /^project\/([a-z0-9]{6,16})\/(save|restore|share)$/.exec(route))) {
+        if ((m = /^project\/([a-z0-9]{6,16})\/(save|restore|share|publish|unpublish)$/.exec(route))) {
           const p = await ownedProject(request, env, m[1]);
           if (p instanceof Response) return p;
+          if (m[2] === 'publish' || m[2] === 'unpublish') {
+            if (env.PUBLISHING_ENABLED !== '1') return fail(404, 'disabled', 'Publishing is not available yet.');
+            return m[2] === 'publish' ? await publish(request, env, p, siteOrigin(request)) : await unpublish(env, p, siteOrigin(request));
+          }
           if (m[2] === 'save') return await save(request, env, p);
           if (m[2] === 'restore') return await restore(request, env, p);
           return await share(request, env, p);
@@ -67,13 +88,17 @@ export default {
         if ((m = /^project\/([a-z0-9]{6,16})$/.exec(route))) {
           const p = await ownedProject(request, env, m[1]);
           if (p instanceof Response) return p;
-          return await projectInfo(env, p);
+          return await projectInfo(request, env, p);
         }
         if ((m = /^project\/([a-z0-9]{6,16})\/version\/(\d+)$/.exec(route))) {
           const p = await ownedProject(request, env, m[1]);
           if (p instanceof Response) return p;
           const v = await env.DB.prepare('SELECT n, kind, label, doc, created_at FROM versions WHERE project_id = ? AND n = ?').bind(p.id, Number(m[2])).first();
           return v ? json({ version: { n: v.n, kind: v.kind, label: v.label, created_at: v.created_at }, doc: JSON.parse(v.doc) }) : fail(404, 'not_found', 'No such version');
+        }
+        if ((m = /^project\/([a-z0-9]{6,16})\/enquiries$/.exec(route)) && env.PUBLISHING_ENABLED === '1') {
+          const p = await ownedProject(request, env, m[1]);
+          return p instanceof Response ? p : await listEnquiries(env, p);
         }
         if (route === 'admin/summary' && admin) return await adminSummary(env);
         if (route === 'wallet') return await walletInfo(request, env);
@@ -106,6 +131,7 @@ function config(env, admin) {
     turnstileSiteKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY || '' : '',
     limits: limitsOf(env),
     selfServe: env.SELF_SERVE_ENABLED === '1',
+    features: { publishing: env.PUBLISHING_ENABLED === '1', accounts: env.ACCOUNTS_ENABLED === '1' && !!env.RESEND_KEY },
     offers: offers(env),
     payments: stripeReady(env) ? (stripeTestMode(env) ? 'test' : 'live') : 'stub',
     deposit: { amount: DEPOSIT.amount / 100, currency: 'AED' },
@@ -450,12 +476,12 @@ async function ownedProject(request, env, id) {
   const p = await env.DB.prepare('SELECT * FROM projects WHERE id = ?').bind(id).first();
   if (!p) return fail(404, 'not_found', 'No such project');
   if (!owner || (await sha256(owner)) !== p.owner_hash) {
-    if (!isAdmin(env, request)) return fail(403, 'forbidden', 'This project belongs to another browser.');
+    if (!isAdmin(env, request) && !(env.ACCOUNTS_ENABLED === '1' && await accountOwnsProject(env, request, id))) return fail(403, 'forbidden', 'This project belongs to another browser.');
   }
   return p;
 }
 
-async function projectInfo(env, p) {
+async function projectInfo(request, env, p) {
   const [versions, messages, head] = await Promise.all([
     env.DB.prepare('SELECT n, kind, label, created_at FROM versions WHERE project_id = ? ORDER BY n DESC LIMIT 100').bind(p.id).all(),
     env.DB.prepare('SELECT role, text, version_n, created_at FROM messages WHERE project_id = ? ORDER BY id ASC LIMIT 200').bind(p.id).all(),
@@ -464,6 +490,7 @@ async function projectInfo(env, p) {
   const plan = p.plan ? JSON.parse(p.plan) : null;
   return json({
     project: { id: p.id, title: p.title, prompt: p.prompt, head_n: p.head_n, lang: p.lang, created_at: p.created_at, business_name: plan?.business_name || p.title, service: plan?.service || 'website' },
+    published: env.PUBLISHING_ENABLED === '1' ? await publishedInfo(env, p.id, siteOrigin(request)) : null,
     doc: head ? JSON.parse(head.doc) : null,
     versions: versions.results,
     messages: messages.results,
@@ -647,6 +674,9 @@ async function webhook(request, env, ctx) {
 
 async function buy(request, env, admin) {
   const b = await body(request, 4000);
+  const requestAccount = env.ACCOUNTS_ENABLED === '1' ? await accountFrom(env, request) : null;
+  if (Object.hasOwn(b, 'expected_account') && b.expected_account !== (requestAccount?.email || null))
+    return fail(409, 'account_changed', 'Your account changed. Please try again.');
   const kind = b.kind === 'plan' || b.kind === 'pack' ? b.kind : null;
   if (!kind) return fail(400, 'bad_request', 'Unknown purchase');
   if (kind === 'plan' && env.SELF_SERVE_ENABLED !== '1') return fail(403, 'disabled', 'The monthly plan is not open yet.');
@@ -655,17 +685,29 @@ async function buy(request, env, admin) {
   if (!admin && !(fp && (await checkPass(env, request.headers.get('x-kb-pass'), fp, ip)))) return fail(401, 'pass', 'Please confirm you are human first.');
   let w = await walletFrom(env, request);
   let newToken = null;
+  let newTokenLinked = false;
   if (!w) {
+    const account = requestAccount;
+    // Existing browser credits must be explicitly claimed; never silently create or merge a second wallet.
+    if (account && request.headers.get('x-kb-wallet')) return fail(409, 'wallet_unlinked', 'Link this browser’s existing credits to your account before buying.');
     const c = await createWallet(env, fp);
     w = c.wallet;
     newToken = c.token;
+    if (account) {
+      await env.DB.prepare('INSERT OR IGNORE INTO kb_account_wallets (wallet_id, account_id, created_at) VALUES (?, ?, ?)').bind(w.id, account.id, Date.now()).run();
+      const linked = await accountWallet(env, request);
+      if (!linked) return fail(409, 'wallet_linked', 'Could not link your wallet. Please try again.');
+      // If another request created the account wallet at the same time, use that one.
+      if (linked.id !== w.id) { w = linked; newToken = null; }
+      else { newTokenLinked = true; newToken = null; }
+    }
   }
   if (kind === 'plan' && walletView(env, await refreshPlan(env, w))?.plan) return fail(409, 'has_plan', 'This browser is already on the plan.');
   const origin = siteOrigin(request);
   const project = /^[a-z0-9]{6,16}$/.test(String(b.project || '')) ? b.project : null;
-  if (!stripeReady(env)) return json({ token: newToken, stub: true, url: `${origin}/build?${project ? `project=${project}&` : ''}paid=stub` });
+  if (!stripeReady(env)) return json({ token: newToken, wallet_linked: newTokenLinked, stub: true, url: `${origin}/build?${project ? `project=${project}&` : ''}paid=stub` });
   const s = await walletCheckout(env, { kind, wallet: w, offer: offers(env)[kind], origin, project });
-  return json({ token: newToken, url: s.url });
+  return json({ token: newToken, wallet_linked: newTokenLinked, url: s.url });
 }
 
 async function claim(request, env, ctx) {
@@ -689,6 +731,10 @@ async function walletInfo(request, env) {
 }
 
 async function planCancel(request, env) {
+  const b = await body(request, 2000);
+  const account = env.ACCOUNTS_ENABLED === '1' ? await accountFrom(env, request) : null;
+  if (Object.hasOwn(b, 'expected_account') && b.expected_account !== (account?.email || null))
+    return fail(409, 'account_changed', 'Your account changed. Please try again.');
   const w = await walletFrom(env, request);
   if (!w) return fail(401, 'wallet', 'This browser has no plan.');
   if (!(await cancelPlan(env, w))) return fail(409, 'no_plan', 'There is no active plan to cancel.');
