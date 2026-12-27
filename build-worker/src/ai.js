@@ -163,3 +163,21 @@ export async function streamText(env, { tier, purpose, system, user, effort, max
     }
   }
 }
+
+/** Bounded agent proposal call. Retries belong to the persisted execution engine. */
+export async function agentStructured(env, { system, schema, user }) {
+  if (!env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY is not set');
+  const started = Date.now(), model = env.MODEL_AGENT || env.MODEL_FAST || 'claude-haiku-5-5';
+  const api = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 24000 });
+  const msg = await api.messages.create({ model, max_tokens: 2200, thinking: { type: 'disabled' },
+    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+    system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content: user }],
+  });
+  const call = record('agent_proposal', model, 'standard', msg, started);
+  if (msg.stop_reason === 'refusal' || msg.stop_reason === 'max_tokens')
+    throw Object.assign(new Error('The agent proposal was refused or incomplete.'), { call });
+  const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+  try { return { data: JSON.parse(text), call }; }
+  catch { throw Object.assign(new Error('The agent did not return a valid proposal.'), { call }); }
+}

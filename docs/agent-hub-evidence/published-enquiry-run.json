@@ -1,0 +1,223 @@
+{
+  "verification": "full_http_workflow",
+  "model_mode": "real_model",
+  "site_mode": "fixture website published on isolated local Worker",
+  "enquiry_mode": "test enquiry submitted through public website API",
+  "project_id": "sqgyirtg2x",
+  "publication": {
+    "id": "myz93sqf8typ",
+    "url": "http://127.0.0.1:8799/s/myz93sqf8typ",
+    "n": 1,
+    "active": true
+  },
+  "run": {
+    "id": "csifmpetu3f5cuhmxibj",
+    "project_id": "sqgyirtg2x",
+    "agent_id": "68n4r8ybb7p4v55x",
+    "agent_version": 1,
+    "enquiry_id": "8cdcfa6ab163a4ad734abd1b52c28d2b",
+    "status": "completed",
+    "checkpoint": "verified",
+    "attempts": 1,
+    "max_attempts": 3,
+    "continuation_attempts": 0,
+    "next_at": 1798386998852,
+    "lease_until": null,
+    "accounted_at": 1798387000282,
+    "approved_at": null,
+    "reason": null,
+    "mode": "real_model",
+    "verified_at": 1798387000291,
+    "created_at": 1798386998852,
+    "updated_at": 1798387000291,
+    "href": "/build?project=sqgyirtg2x#hub/run/csifmpetu3f5cuhmxibj",
+    "proposal": {
+      "intent": "pricing",
+      "answers": [
+        {
+          "source_id": "knowledge:1:fact:0",
+          "title": "Portrait pricing",
+          "quote": "A portrait session costs AED 650 and includes 12 edited photographs."
+        },
+        {
+          "source_id": "knowledge:1:fact:2",
+          "title": "Booking policy",
+          "quote": "The studio team must confirm requested dates and times."
+        }
+      ],
+      "missing_information": [
+        "date",
+        "confirmation"
+      ],
+      "draft": {
+        "subject": "Re: your enquiry",
+        "body": "Hello Review Customer,\n\nThank you for your enquiry.\n\nPortrait pricing: A portrait session costs AED 650 and includes 12 edited photographs.\n\nBooking policy: The studio team must confirm requested dates and times.\n\nAny details not covered by this information still need confirmation.\n\nWhat date and time would you prefer?\nIs there anything else you would like the team to confirm?"
+      },
+      "task": {
+        "title": "Review draft and follow up: Review Customer",
+        "body": "Review enquiry 8cdcfa6ab163a4ad734abd1b52c28d2b and the saved reply draft. Verify any unanswered details before contacting the customer. No message has been sent.\n\nMissing information:\nWhat date and time would you prefer?\nIs there anything else you would like the team to confirm?",
+        "due_in_hours": 24
+      },
+      "source_ids": [
+        "enquiry:8cdcfa6ab163a4ad734abd1b52c28d2b",
+        "knowledge:1:fact:0",
+        "knowledge:1:fact:2",
+        "knowledge:1"
+      ]
+    },
+    "outputs_saved": true
+  },
+  "draft": {
+    "id": "dcsifmpetu3f5cuhmxibj",
+    "project_id": "sqgyirtg2x",
+    "run_id": "csifmpetu3f5cuhmxibj",
+    "enquiry_id": "8cdcfa6ab163a4ad734abd1b52c28d2b",
+    "subject": "Re: your enquiry",
+    "body": "Hello Review Customer,\n\nThank you for your enquiry.\n\nPortrait pricing: A portrait session costs AED 650 and includes 12 edited photographs.\n\nBooking policy: The studio team must confirm requested dates and times.\n\nAny details not covered by this information still need confirmation.\n\nWhat date and time would you prefer?\nIs there anything else you would like the team to confirm?",
+    "status": "draft",
+    "sources": [
+      {
+        "id": "enquiry:8cdcfa6ab163a4ad734abd1b52c28d2b",
+        "kind": "enquiry",
+        "record_id": "8cdcfa6ab163a4ad734abd1b52c28d2b",
+        "href": "/api/build/project/sqgyirtg2x/enquiries"
+      },
+      {
+        "id": "knowledge:1",
+        "kind": "knowledge",
+        "revision": 1,
+        "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+      },
+      {
+        "id": "knowledge:1:fact:0",
+        "kind": "fact",
+        "title": "Portrait pricing",
+        "text": "A portrait session costs AED 650 and includes 12 edited photographs.",
+        "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+      },
+      {
+        "id": "knowledge:1:fact:2",
+        "kind": "fact",
+        "title": "Booking policy",
+        "text": "The studio team must confirm requested dates and times.",
+        "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+      }
+    ],
+    "mode": "real_model",
+    "created_at": 1798387000286,
+    "href": "/build?project=sqgyirtg2x#hub/draft/dcsifmpetu3f5cuhmxibj",
+    "run_href": "/build?project=sqgyirtg2x#hub/run/csifmpetu3f5cuhmxibj"
+  },
+  "task": {
+    "id": "tcsifmpetu3f5cuhmxibj",
+    "project_id": "sqgyirtg2x",
+    "run_id": "csifmpetu3f5cuhmxibj",
+    "enquiry_id": "8cdcfa6ab163a4ad734abd1b52c28d2b",
+    "title": "Review draft and follow up: Review Customer",
+    "body": "Review enquiry 8cdcfa6ab163a4ad734abd1b52c28d2b and the saved reply draft. Verify any unanswered details before contacting the customer. No message has been sent.\n\nMissing information:\nWhat date and time would you prefer?\nIs there anything else you would like the team to confirm?",
+    "status": "open",
+    "due_at": 1798473398868,
+    "sources": [
+      {
+        "id": "enquiry:8cdcfa6ab163a4ad734abd1b52c28d2b",
+        "kind": "enquiry",
+        "record_id": "8cdcfa6ab163a4ad734abd1b52c28d2b",
+        "href": "/api/build/project/sqgyirtg2x/enquiries"
+      },
+      {
+        "id": "knowledge:1",
+        "kind": "knowledge",
+        "revision": 1,
+        "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+      },
+      {
+        "id": "knowledge:1:fact:0",
+        "kind": "fact",
+        "title": "Portrait pricing",
+        "text": "A portrait session costs AED 650 and includes 12 edited photographs.",
+        "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+      },
+      {
+        "id": "knowledge:1:fact:2",
+        "kind": "fact",
+        "title": "Booking policy",
+        "text": "The studio team must confirm requested dates and times.",
+        "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+      }
+    ],
+    "mode": "real_model",
+    "created_at": 1798387000286,
+    "updated_at": 1798387000286,
+    "href": "/build?project=sqgyirtg2x#hub/task/tcsifmpetu3f5cuhmxibj",
+    "run_href": "/build?project=sqgyirtg2x#hub/run/csifmpetu3f5cuhmxibj"
+  },
+  "events": [
+    {
+      "id": 1,
+      "kind": "queued",
+      "detail": "Queued from new_enquiry using agent version 1.",
+      "created_at": 1798386998852
+    },
+    {
+      "id": 2,
+      "kind": "started",
+      "detail": "Execution attempt 1 of 3; continuation 0 of 3; checkpoint queued.",
+      "created_at": 1798386998858
+    },
+    {
+      "id": 3,
+      "kind": "context_saved",
+      "detail": "Saved the enquiry and approved context snapshot.",
+      "created_at": 1798386998868
+    },
+    {
+      "id": 4,
+      "kind": "proposal_saved",
+      "detail": "Validated exact source quotations and proposed an unsent draft and task.",
+      "created_at": 1798387000277
+    },
+    {
+      "id": 5,
+      "kind": "completed",
+      "detail": "Verified persisted draft dcsifmpetu3f5cuhmxibj and follow-up task tcsifmpetu3f5cuhmxibj. No message was sent.",
+      "created_at": 1798387000292
+    }
+  ],
+  "source_references": [
+    {
+      "id": "enquiry:8cdcfa6ab163a4ad734abd1b52c28d2b",
+      "kind": "enquiry",
+      "record_id": "8cdcfa6ab163a4ad734abd1b52c28d2b",
+      "href": "/api/build/project/sqgyirtg2x/enquiries"
+    },
+    {
+      "id": "knowledge:1",
+      "kind": "knowledge",
+      "revision": 1,
+      "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+    },
+    {
+      "id": "knowledge:1:fact:0",
+      "kind": "fact",
+      "title": "Portrait pricing",
+      "text": "A portrait session costs AED 650 and includes 12 edited photographs.",
+      "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+    },
+    {
+      "id": "knowledge:1:fact:1",
+      "kind": "fact",
+      "title": "Cancellation policy",
+      "text": "Cancel at least 48 hours before your session for a full refund.",
+      "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+    },
+    {
+      "id": "knowledge:1:fact:2",
+      "kind": "fact",
+      "title": "Booking policy",
+      "text": "The studio team must confirm requested dates and times.",
+      "href": "/api/build/project/sqgyirtg2x/knowledge/history"
+    }
+  ],
+  "customer_contacted": false,
+  "verified_at": "2026-12-27T15:56:44.618Z"
+}

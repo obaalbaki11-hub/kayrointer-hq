@@ -3,6 +3,7 @@ import { renderPage, esc, jsonForScript } from '../../build/doc.js';
 import { runtimeSource } from '../../build/frame.js';
 import { ipHash } from './limits.js';
 import { rid, body, fail, json, sha256 } from './util.js';
+import { enqueueEnquiryAgents, tickAgents } from './agents.js';
 
 // Never evaluate generated code. This deliberately accepts only the literal object subset used by
 // our generator; rejecting anything else avoids silently publishing a different design.
@@ -158,7 +159,7 @@ async function readSmallJson(request) {
   try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
 }
 
-export async function submitEnquiry(request, env, id) {
+export async function submitEnquiry(request, env, id, ctx) {
   const b = await readSmallJson(request);
   if (!b || typeof b !== 'object' || Array.isArray(b)) return fail(400, 'bad_request', 'Please check your message and try again.');
   const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -194,6 +195,15 @@ export async function submitEnquiry(request, env, id) {
     const stillLive = await env.DB.prepare('SELECT p.id FROM publications p WHERE p.id = ? AND NOT EXISTS (SELECT 1 FROM publication_offline o WHERE o.publication_id = p.id)').bind(id).first();
     if (!stillLive) return fail(404, 'not_found', 'This website is unavailable.');
     return (await prior()) || fail(429, 'limit', 'Please try again later.');
+  }
+  if (env.AGENTS_ENABLED === '1') {
+    // The enquiry is already durable. The periodic scan also finds it if this worker is interrupted.
+    const dispatch = async () => {
+      try { await enqueueEnquiryAgents(env, publication.project_id, enquiryId); await tickAgents(env); }
+      catch { console.error(JSON.stringify({ event: 'enquiry_agent_dispatch_pending', project_id: publication.project_id })); }
+    };
+    if (ctx?.waitUntil) ctx.waitUntil(dispatch());
+    else await dispatch();
   }
   return json({ ok: true }, 201);
 }

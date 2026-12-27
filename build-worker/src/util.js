@@ -50,8 +50,16 @@ export function fail(status, code, message, extra = {}) {
 }
 
 export async function body(request, max = 200_000) {
-  const text = await request.text();
-  if (text.length > max) throw Object.assign(new Error('Request too large'), { status: 413 });
+  if (Number(request.headers.get('content-length') || 0) > max) throw Object.assign(new Error('Request too large'), { status: 413 });
+  const reader = request.body?.getReader(), decoder = new TextDecoder();
+  let text = '', size = 0;
+  if (reader) for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) { text += decoder.decode(); break; }
+    size += chunk.value.byteLength;
+    if (size > max) { await reader.cancel(); throw Object.assign(new Error('Request too large'), { status: 413 }); }
+    text += decoder.decode(chunk.value, { stream: true });
+  }
   try { return text ? JSON.parse(text) : {}; } catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
 }
 

@@ -36,9 +36,10 @@
 <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/build/build.css?v=9">
+<link rel="stylesheet" href="/build/agent-hub.css?v=1">
 <link rel="modulepreload" href="/build/doc.js?v=3">
 <link rel="modulepreload" href="/build/frame.js?v=7">
-<script type="module" src="/build/app.js?v=8"></script>
+<script type="module" src="/build/app.js?v=9"></script>
 <script type="module" src="/build/city.js?v=7"></script>
 
 <script type="application/ld+json">
@@ -153,6 +154,7 @@
           <button type="button" class="tool icon" id="full-btn" title="Full screen" aria-label="Full screen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
         </div>
         <div class="business-tools" role="toolbar" aria-label="Business tools">
+          <button type="button" class="tool hub-entry" id="agents-btn" title="Agent workspace" aria-label="Agents" hidden><span aria-hidden="true">✦</span><span>Agents</span></button>
           <button type="button" class="tool" id="knowledge-btn" title="Business knowledge" aria-label="Business knowledge" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7l1 2 1-2h7v16h-7l-1 1-1-1H4V4Z"/><path d="M12 6v15M7 8h2M7 12h2M15 8h2M15 12h2"/></svg><span>Knowledge</span></button>
           <button type="button" class="tool" id="check-btn" title="Check website" aria-label="Check website" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M8 14l3 3 5-6"/></svg><span>Check website</span></button>
           <button type="button" class="tool" id="assistant-btn" title="Test assistant" aria-label="Test assistant" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v11H9l-4 3V5Z"/><path d="M8 9h8M8 12h5"/></svg><span>Test assistant</span></button>
@@ -160,6 +162,7 @@
           <button type="button" class="tool" id="publish-btn" title="Publish" aria-label="Publish" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Publish</span></button>
         </div>
       </div>
+      <p id="builder-fixture-notice" class="builder-fixture-notice" hidden>Fixture website for development review. Agent run details show their verification mode.</p>
       <div class="rail" id="rail" hidden><div class="rail-bar"><i id="rail-fill"></i></div><span id="rail-text">Starting</span><span id="rail-time" class="rail-time"></span></div>
       <div class="viewport" id="viewport">
         <div class="fwrap" id="fwrap"><!-- the sandboxed preview iframe is created when the studio first opens --></div>
@@ -172,6 +175,12 @@
 </div>
 
 <!-- ============ Dialogs ============ -->
+<dialog id="dlg-agent-hub" class="agent-hub" aria-labelledby="hub-title">
+  <header class="hub-header"><div><p class="hub-eyebrow">KAYRO / WORKSPACE</p><h2 id="hub-title">Your agents, at work.</h2><p id="hub-project" class="hub-muted"></p></div><div class="hub-actions"><button type="button" id="hub-knowledge" class="btn ghost sm">Business knowledge</button><button type="button" id="hub-close" class="hub-close" aria-label="Close agent workspace">×</button></div></header>
+  <div class="hub-layout"><nav id="hub-nav" class="hub-nav" aria-label="Agent workspace"></nav><main class="hub-main"><div id="hub-content"></div><p id="hub-status" class="hub-status" role="status" aria-live="polite"></p></main></div>
+  <footer class="hub-footer"><span>Project permissions apply to every action.</span><span>Reply drafts are saved, never sent.</span></footer>
+</dialog>
+
 <dialog id="dlg-knowledge" class="business-dialog" aria-labelledby="knowledge-h">
   <form method="dialog" class="dlg-x"><button aria-label="Close">×</button></form>
   <h2 id="knowledge-h">Business knowledge</h2>

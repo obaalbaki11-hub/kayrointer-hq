@@ -10,6 +10,7 @@ import { canSkipPass } from './pass-policy.js?v=1';
 import { createIdentityMonitor } from './account-identity.js?v=1';
 import { boundedAssistantHistory, isAssistantRequestCurrent } from './assistant-chat.js?v=1';
 import { createBusinessTools } from './business-tools.js?v=1';
+import { createAgentHub } from './agent-hub.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -71,6 +72,8 @@ const revalidateAccount = createIdentityMonitor({
 
 const businessTools = createBusinessTools({ api, getState: () => S, toast, onKnowledgeSaved: () => resetAssistant(), onFixCheck: (prompt) => { setTab('chat'); sendEdit(prompt); } });
 
+const agentHub = createAgentHub({ api, getState: () => S, toast });
+
 init();
 
 async function init() {
@@ -101,9 +104,10 @@ async function init() {
     return;
   }
   const features = S.cfg.features || {};
+  $('#builder-fixture-notice').hidden = S.cfg.mock !== true;
   $('#account-home').hidden = $('#account-studio').hidden = !features.accounts;
   $('#publish-btn').hidden = $('#enquiries-btn').hidden = !features.publishing;
-  businessTools.update();
+  businessTools.update(); agentHub.update();
   if (features.accounts && !pendingLoginLinks.length) await restoreAccount(null);
   accountReady = true;
   await processLoginLinks();
@@ -313,7 +317,7 @@ function rememberProject(p) {
 
 async function applyAccountTransition(previous, next) {
   resetAssistant();
-  businessTools.reset();
+  businessTools.reset(); agentHub.reset();
   await Promise.allSettled(S.pendingClaims);
   S.account = next;
   S.claimedProjects.clear();
@@ -358,7 +362,7 @@ async function processLoginLinks() {
 
 function clearAccountProject() {
   resetAssistant();
-  businessTools.reset();
+  businessTools.reset(); agentHub.reset();
   if (S.abort) S.abort.abort();
   S.project = null; S.doc = null; S.plan = null; S.published = null; S.versions = []; S.headN = 0; S.firstPrompt = '';
   S.queue = []; S.selection = null; S.mount++;
@@ -427,7 +431,7 @@ async function restoreAccount(loginToken) {
   try {
     if (loginToken) {
       const result = await api('account/verify', { method: 'POST', body: { token: loginToken }, owner: null });
-      if ((S.account?.email || null) !== result.account.email) { resetAssistant(); businessTools.reset(); }
+      if ((S.account?.email || null) !== result.account.email) { resetAssistant(); businessTools.reset(); agentHub.reset(); }
       const changedAccount = S.account && S.account.email !== result.account.email;
       if (changedAccount) {
         await Promise.allSettled(S.pendingClaims);
@@ -561,7 +565,7 @@ function leaveHome() {
 
 function showHome() {
   resetAssistant();
-  businessTools.reset();
+  businessTools.reset(); agentHub.reset();
   clearTimeout(leaving); leaving = 0;
   $('#home').classList.remove('leaving');
   document.body.dataset.view = 'home';
@@ -703,7 +707,7 @@ function updateAssistantButton() {
   const button = $('#assistant-btn');
   button.hidden = !(S.project && S.headN && ['website', 'ai_agent'].includes(S.service));
   button.disabled = S.busy;
-  businessTools.update();
+  businessTools.update(); agentHub.update();
 }
 
 function resetAssistant(close = true) {
@@ -972,7 +976,7 @@ function addVersion(v) {
   $('#hist-label').textContent = `v${v.n}`;
   $('#undo').disabled = S.busy || S.headN <= 1;
   if (S.project) rememberProject({ ...S.project, title: S.doc?.title || S.project.title });
-  businessTools.update();
+  businessTools.update(); agentHub.update();
 }
 
 function ago(t) {
@@ -1141,7 +1145,7 @@ async function startBuild(prompt, { chip } = {}) {
 
   // fresh studio
   resetAssistant();
-  businessTools.reset();
+  businessTools.reset(); agentHub.reset();
   history.pushState(null, '', '/build');
   S.project = null; S.published = null; S.doc = null; S.plan = null; S.pageSlug = 'home'; S.headN = 0; S.versions = []; S.firstPrompt = prompt; S.service = 'website';
   $('#log').innerHTML = '';
@@ -1378,7 +1382,7 @@ async function sendEdit(text) {
 /* ---------- open an existing project ---------- */
 
 async function openProject(p) {
-  businessTools.reset();
+  businessTools.reset(); agentHub.reset();
   S.headN = 0;
   if (assistantChat.project !== p.id) resetAssistant();
   $('#assistant-btn').hidden = true;

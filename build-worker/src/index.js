@@ -31,6 +31,9 @@ import { assistantReply, normalizeAssistantInput } from './assistant.js';
 import { getKnowledge, saveKnowledge, knowledgeHistory, knowledgeForModel, KNOWLEDGE_RULES } from './knowledge.js';
 import { browserChecksAvailable } from './browser-check.js';
 import { getWebsiteCheck, checkWebsite, browserFailuresForEdit } from './website-checks.js';
+import { agentRoute, tickAgents } from './agents.js';
+import { controlRoute, tickSchedules } from './hub-controls.js';
+import { connectionRoute } from './connections.js';
 
 const MAX_DOC = 400_000;
 const MAX_VERSIONS = 300;
@@ -38,6 +41,11 @@ const REFUSAL = 'I can’t build that one, but I’d be glad to build a site or 
 const EVENTS = new Set(['prompt_submitted', 'preview_completed', 'edit_made', 'inline_edit', 'share_created', 'make_real_clicked', 'lead_submitted', 'deposit_started', 'deposit_paid', 'version_restored', 'limit_reached', 'paywall_shown', 'purchase_started', 'purchase_done', 'plan_canceled']);
 
 export default {
+  async scheduled(controller, env, ctx) {
+    if (env.AGENTS_ENABLED !== '1') return;
+    await tickSchedules(env);
+    await tickAgents(env);
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -50,9 +58,21 @@ export default {
       if (route === 'config' && request.method === 'GET') return config(env, admin);
       if (route === 'stripe-webhook' && request.method === 'POST') return await webhook(request, env, ctx);
       const enquiryMatch = request.method === 'POST' && /^public\/([a-z0-9]{6,16})\/enquiry$/.exec(route);
-      if (enquiryMatch && env.PUBLISHING_ENABLED === '1') return await submitEnquiry(request, env, enquiryMatch[1]);
+      if (enquiryMatch && env.PUBLISHING_ENABLED === '1') return await submitEnquiry(request, env, enquiryMatch[1], ctx);
       if (rejectCrossOriginCookieWrite(request) || (route === 'account/verify' && request.method === 'POST' && request.headers.get('origin') !== url.origin)) return fail(403, 'origin', 'Please retry from Kayro Build.');
       if (env.BUILD_ENABLED !== '1' && !admin) return fail(404, 'disabled', 'Kayro Build is not open yet.');
+
+      const hubMatch = /^project\/([a-z0-9]{6,16})\/hub\/(.+)$/.exec(route);
+      if (hubMatch) {
+        if (env.AGENTS_ENABLED !== '1') return fail(404, 'disabled', 'The agent hub is not enabled in this environment.');
+        const project = await ownedProject(request, env, hubMatch[1]);
+        if (project instanceof Response) return project;
+        const tail = hubMatch[2];
+        return await controlRoute(request, env, project, tail)
+          || await connectionRoute(request, env, project, tail)
+          || await agentRoute(request, env, ctx, project, tail)
+          || fail(404, 'not_found', 'No such agent hub action.');
+      }
 
       if (route === 'account' || route.startsWith('account/')) {
         if (env.ACCOUNTS_ENABLED !== '1' || !env.RESEND_KEY) return fail(404, 'disabled', 'Email sign-in is not available yet.');
@@ -155,7 +175,7 @@ function config(env, admin) {
     turnstileSiteKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITE_KEY || '' : '',
     limits: limitsOf(env),
     selfServe: env.SELF_SERVE_ENABLED === '1',
-    features: { publishing: env.PUBLISHING_ENABLED === '1', accounts: env.ACCOUNTS_ENABLED === '1' && !!env.RESEND_KEY, knowledge: true, browserChecks: browserChecksAvailable(env) },
+    features: { publishing: env.PUBLISHING_ENABLED === '1', accounts: env.ACCOUNTS_ENABLED === '1' && !!env.RESEND_KEY, knowledge: true, browserChecks: browserChecksAvailable(env), agents: env.AGENTS_ENABLED === '1' },
     offers: offers(env),
     payments: stripeReady(env) ? (stripeTestMode(env) ? 'test' : 'live') : 'stub',
     deposit: { amount: DEPOSIT.amount / 100, currency: 'AED' },

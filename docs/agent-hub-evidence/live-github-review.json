@@ -1,0 +1,82 @@
+{
+  "verification": "live_http_connected_internal_review",
+  "model_mode": "real_model",
+  "external_integration": "live public GitHub HTTPS via isolated Worker",
+  "storage": "isolated local D1 persisted records reread through authenticated HTTP",
+  "project_id": "sqgyirtg2x",
+  "agent_id": "pz7bif3inwisf3fe",
+  "run": {
+    "id": "gigri4pqyshhtwkk7nd2",
+    "status": "completed",
+    "verified_at": 1798387852290,
+    "href": "/build?project=sqgyirtg2x#hub/run/gigri4pqyshhtwkk7nd2"
+  },
+  "connection": {
+    "id": "75s8hmcvbb56brs7tki4",
+    "repository": "cloudflare/workers-sdk",
+    "status": "healthy",
+    "scope": "github.issues.read",
+    "credential_kind": "public"
+  },
+  "saved_read": {
+    "id": "hzu3j5ke3zyzy3a627k4",
+    "issue_count": 10,
+    "truncated": true,
+    "checked_at": 1798387850181,
+    "href": "/api/build/project/sqgyirtg2x/hub/connections/75s8hmcvbb56brs7tki4/reads/hzu3j5ke3zyzy3a627k4",
+    "source_links": [
+      {
+        "id": "github:hzu3j5ke3zyzy3a627k4:issue:17640",
+        "kind": "github_issue",
+        "href": "/api/build/project/sqgyirtg2x/hub/connections/75s8hmcvbb56brs7tki4/reads/hzu3j5ke3zyzy3a627k4",
+        "url": "https://github.com/cloudflare/workers-sdk/issues/17640",
+        "authority": "external_report"
+      },
+      {
+        "id": "github:hzu3j5ke3zyzy3a627k4:issue:17886",
+        "kind": "github_issue",
+        "href": "/api/build/project/sqgyirtg2x/hub/connections/75s8hmcvbb56brs7tki4/reads/hzu3j5ke3zyzy3a627k4",
+        "url": "https://github.com/cloudflare/workers-sdk/issues/17886",
+        "authority": "external_report"
+      },
+      {
+        "id": "github:hzu3j5ke3zyzy3a627k4:issue:17885",
+        "kind": "github_issue",
+        "href": "/api/build/project/sqgyirtg2x/hub/connections/75s8hmcvbb56brs7tki4/reads/hzu3j5ke3zyzy3a627k4",
+        "url": "https://github.com/cloudflare/workers-sdk/issues/17885",
+        "authority": "external_report"
+      }
+    ]
+  },
+  "outputs": {
+    "draft_id": "dgigri4pqyshhtwkk7nd2",
+    "draft_status": "draft",
+    "task_id": "tgigri4pqyshhtwkk7nd2",
+    "task_status": "open",
+    "source_ids": [
+      "enquiry:8cdcfa6ab163a4ad734abd1b52c28d2b",
+      "knowledge:1",
+      "knowledge:1:fact:0",
+      "knowledge:1:fact:2"
+    ],
+    "approved_price_preserved": true,
+    "unrelated_issue_claims": false
+  },
+  "retry_verified": {
+    "same_run": true,
+    "snapshot_count": 1,
+    "draft_count": 1,
+    "task_count": 1
+  },
+  "revocation_verified": {
+    "connection_id": "wzmbdgeu6atqbvg37tcf",
+    "run_id": "v3u3wzzw987fzpz6gtzb",
+    "status": "blocked",
+    "proposal_created": false,
+    "outputs_created": 0,
+    "source_reads_created": 0
+  },
+  "customer_contacted": false,
+  "external_writes": false,
+  "checked_at": "2026-12-27T16:11:04.041Z"
+}

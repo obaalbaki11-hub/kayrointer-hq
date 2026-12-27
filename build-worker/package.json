@@ -9,13 +9,19 @@
     "dev": "node scripts/copy-site.mjs && wrangler dev --port 8798 --ip 127.0.0.1",
     "test:unit": "node --test test/*.test.mjs",
     "test:flow": "node test/flow.mjs",
-    "test:browser": "node test/browser-flow.mjs"
+    "test:browser": "node test/browser-flow.mjs",
+    "agent:db": "wrangler d1 execute kayro_agent_review --local --config wrangler.agent-dev.toml --file=schema.sql --persist-to .wrangler/agent-review",
+    "agent:dev": "node scripts/copy-site.mjs && wrangler dev --config wrangler.agent-dev.toml --port 8799 --ip 127.0.0.1 --host 127.0.0.1:8799 --upstream-protocol http --test-scheduled --persist-to .wrangler/agent-review",
+    "test:agent-browser": "node test/hub-browser.mjs",
+    "test:agent-flow": "node test/agent-flow.mjs",
+    "test:agent-eval": "node test/agent-eval.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
     "@cloudflare/playwright": "^1.5.0"
   },
   "devDependencies": {
-    "playwright": "^1.66.1"
+    "playwright": "^1.66.1",
+    "wrangler": "4.177.0"
   }
 }

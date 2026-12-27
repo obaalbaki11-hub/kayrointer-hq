@@ -1,0 +1,43 @@
+# Local review ONLY. Deliberately contains no production routes, account IDs or remote resources.
+name = "kayro-agent-review"
+main = "src/index.js"
+compatibility_date = "2026-10-20"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/p/*", "/s/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kayro_agent_review"
+database_id = "00000000-0000-0000-0000-000000000001"
+remote = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[observability]
+enabled = true
+[observability.traces]
+enabled = true
+
+[vars]
+BUILD_ENABLED = "1"
+AGENTS_ENABLED = "1"
+PUBLISHING_ENABLED = "1"
+ACCOUNTS_ENABLED = "0"
+SELF_SERVE_ENABLED = "0"
+BROWSER_CHECKS_ENABLED = "0"
+KB_MOCK = "1"
+AGENT_MOCK = "1"
+KB_MOCK_DELAY = "0"
+SITE_URL = "http://127.0.0.1:8799"
+ACCOUNT_ORIGIN = "http://127.0.0.1:8799"
+MODEL_FAST = "claude-haiku-5-5"
+MODEL_STRONG = "claude-opus-5-5"
+DAILY_SPEND_CAP_USD = "5"
+ANON_GEN_LIMIT = "20"
+ANON_EDIT_LIMIT = "20"
