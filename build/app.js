@@ -10,6 +10,7 @@ import { canSkipPass } from './pass-policy.js?v=1';
 import { createIdentityMonitor } from './account-identity.js?v=1';
 import { boundedAssistantHistory, isAssistantRequestCurrent } from './assistant-chat.js?v=1';
 import { createBusinessTools } from './business-tools.js?v=1';
+import { createTurnstileClient } from './turnstile-client.js?v=1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -240,27 +241,12 @@ function ensurePass({ requireHuman = false } = {}) {
   return passing;
 }
 
-let tsLoaded = null;
-function turnstile(sitekey) {
-  tsLoaded ||= new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    s.async = true; s.onload = res; s.onerror = () => rej(new Error('turnstile'));
-    document.head.appendChild(s);
-  });
-  return tsLoaded.then(() => new Promise((res, rej) => {
-    const box = $('#ts');
-    box.innerHTML = '';
-    const id = window.turnstile.render(box, {
-      sitekey,
-      theme: 'dark',
-      appearance: 'interaction-only',
-      'before-interactive-callback': () => { box.hidden = false; },
-      callback: (t) => { box.hidden = true; res(t); setTimeout(() => { try { window.turnstile.remove(id); } catch { /* gone */ } }, 0); },
-      'error-callback': () => { box.hidden = true; rej(new ApiError(403, { code: 'turnstile', message: 'We could not confirm you are human. Please reload and try again.' })); },
-    });
-  }));
-}
+const turnstile = createTurnstileClient({
+  win: window,
+  doc: document,
+  box: $('#ts'),
+  makeError: (message) => new ApiError(403, { code: 'turnstile', message }),
+});
 
 /* ---------- home ---------- */
 
@@ -290,7 +276,6 @@ function wireHome() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); box.requestSubmit(); }
   });
   ta.addEventListener('input', () => { $('#home-err').textContent = ''; });
-  ta.addEventListener('focus', () => { if (S.cfg?.enabled) ensurePass().catch(() => {}); }, { once: true });
   box.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = ta.value.trim();
@@ -1137,7 +1122,6 @@ async function startBuild(prompt, { chip } = {}) {
   if (S.busy) return;
   track('prompt_submitted', { length: prompt.length, chip: chip || null });
   setBusy(true);
-  const passReady = ensurePass();
 
   // fresh studio
   resetAssistant();
@@ -1153,7 +1137,7 @@ async function startBuild(prompt, { chip } = {}) {
   setTab('preview');
   say('user', prompt);
   const wait = typing();
-  rail(true, 'Reading your brief');
+  rail(true, 'Checking verification');
 
   // first pixels right away: a neutral skeleton, replaced by the real plan in a second or two
   const started = performance.now();
@@ -1167,7 +1151,8 @@ async function startBuild(prompt, { chip } = {}) {
   const ctrl = new AbortController();
   S.abort = ctrl;
   try {
-    await passReady;
+    await ensurePass();
+    rail(true, 'Reading your brief');
     await stream('generate', { prompt, fp: S.fp }, (ev, d) => {
       switch (ev) {
         case 'project':
@@ -1276,6 +1261,7 @@ function handleCallError(err, retry) {
     card({ tone: 'warn', title: 'We’re at capacity for today', text: 'So many people are building that we have paused new previews until tomorrow. Leave your email and we will send you a link as soon as it reopens.', email: { kind: 'waitlist' } });
   } else if (err.code === 'pass' || err.code === 'turnstile') {
     S.pass = null; store.sset('kb_pass', '');
+    setTab('chat'); // Verification recovery must be visible on narrow screens too.
     card({ tone: 'warn', text: err.message, actions: [{ label: 'Try again', primary: true, onClick: retry }] });
   } else if (!navigator.onLine) {
     card({ tone: 'warn', text: 'You went offline. Your last version is safe.', actions: [{ label: 'Try again', primary: true, onClick: retry }] });
